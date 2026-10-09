@@ -35,3 +35,12 @@ def fetch(opener, url, referer=None, data=None, headers=None):
     req = urllib.request.Request(url, data=data, headers=h)
     with opener.open(req, timeout=30) as r:
         return r.geturl(), r.read().decode("utf-8", "replace")
+
+
+def decode_payload(blob):
+    t = codecs.decode(blob, "rot13")
+    for j in JUNK:
+        t = t.replace(j, "")
+    t = base64.b64decode(t + "=" * (-len(t) % 4)).decode("latin1")
+    t = "".join(chr(ord(c) - 3) for c in t)[::-1]
+    return json.loads(base64.b64decode(t + "=" * (-len(t) % 4)).decode())

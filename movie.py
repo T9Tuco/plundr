@@ -44,3 +44,9 @@ def decode_payload(blob):
     t = base64.b64decode(t + "=" * (-len(t) % 4)).decode("latin1")
     t = "".join(chr(ord(c) - 3) for c in t)[::-1]
     return json.loads(base64.b64decode(t + "=" * (-len(t) % 4)).decode())
+
+
+def resolve(url, opener=None):
+    if opener is None:
+        opener, _ = new_opener()
+    referer = None

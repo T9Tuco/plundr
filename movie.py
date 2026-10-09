@@ -50,3 +50,24 @@ def resolve(url, opener=None):
     if opener is None:
         opener, _ = new_opener()
     referer = None
+    for step in range(1, 9):
+        log(f"GET {url[:100]}")
+        final, page = fetch(opener, url, referer)
+        if final != url:
+            log(f"  redirected to {final[:100]}")
+        m = re.search(r'<script type="application/json">\["([^"]+)"\]', page)
+        if m:
+            data = decode_payload(m.group(1))
+            if "source" not in data:
+                raise ResolveError("payload has no source")
+            return data
+        meta = re.search(r"http-equiv=[\"']refresh[\"'][^>]*url=['\"]?([^'\">]+)", page, re.I)
+        nxt = meta.group(1) if meta else None
+        if not nxt:
+            found = re.findall(r"location\.href\s*=\s*['\"]([^'\"]+)['\"]", page)
+            nxt = found[0] if found else None
+        if not nxt:
+            raise ResolveError("no source and no redirect found")
+        referer = final
+        url = htmllib.unescape(nxt)
+    raise ResolveError("too many redirects")

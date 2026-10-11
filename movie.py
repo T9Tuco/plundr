@@ -80,3 +80,9 @@ def parse_site(url):
     base = re.match(r"https?://[^/]+", final).group(0)
     csrf = re.search(r'name="csrf-token" content="([^"]+)"', page)
     title = re.search(r"<title>([^<]+)</title>", page)
+    name = ""
+    if title:
+        name = re.split(r"\s+jetzt\s+|\s+[-–]\s+", title.group(1))[0].strip()
+    mint = re.search(r'"openMint":"([^"]+)"', page)
+    mint_url = mint.group(1).replace("\\/", "/") if mint else base + "/n"
+    entries = []

@@ -71,3 +71,12 @@ def resolve(url, opener=None):
         referer = final
         url = htmllib.unescape(nxt)
     raise ResolveError("too many redirects")
+
+
+def parse_site(url):
+    opener, jar = new_opener()
+    log(f"loading page {url}")
+    final, page = fetch(opener, url)
+    base = re.match(r"https?://[^/]+", final).group(0)
+    csrf = re.search(r'name="csrf-token" content="([^"]+)"', page)
+    title = re.search(r"<title>([^<]+)</title>", page)

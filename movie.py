@@ -93,3 +93,12 @@ def parse_site(url):
     if not entries:
         raise ResolveError("no hosters found on the page")
     return {"opener": opener, "jar": jar, "csrf": csrf.group(1) if csrf else "", "mint": mint_url, "page": final, "entries": entries, "name": name}
+
+
+def mint_link(site, entry):
+    xsrf = ""
+    for c in site["jar"]:
+        if c.name == "XSRF-TOKEN":
+            xsrf = urllib.parse.unquote(c.value)
+    body = json.dumps({"p": entry["p"]}).encode()
+    headers = {"X-CSRF-TOKEN": site["csrf"], "X-XSRF-TOKEN": xsrf, "X-Requested-With": "XMLHttpRequest", "Content-Type": "application/json", "Accept": "application/json"}

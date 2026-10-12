@@ -86,3 +86,10 @@ def parse_site(url):
     mint = re.search(r'"openMint":"([^"]+)"', page)
     mint_url = mint.group(1).replace("\\/", "/") if mint else base + "/n"
     entries = []
+    for row in re.split(r'<div class="provider-row">', page)[1:]:
+        lang = re.search(r'provider-row__lang">([^<]+)<', row)
+        for chip in re.finditer(r'data-p="([^"]+)"[^>]*?aria-label="([^"]+)"(.*?)provider-chip__metadata-tag">([^<]*)<', row, re.S):
+            entries.append({"lang": lang.group(1).strip() if lang else "?", "host": chip.group(2), "tag": chip.group(4), "p": chip.group(1)})
+    if not entries:
+        raise ResolveError("no hosters found on the page")
+    return {"opener": opener, "jar": jar, "csrf": csrf.group(1) if csrf else "", "mint": mint_url, "page": final, "entries": entries, "name": name}

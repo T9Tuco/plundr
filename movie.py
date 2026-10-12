@@ -108,3 +108,8 @@ def mint_link(site, entry):
         raise ResolveError("site returned no token")
     log("got embed token")
     return site["mint"].rstrip("/") + "/" + urllib.parse.quote(token)
+
+
+def safe_name(s):
+    s = re.sub(r'[\\/:*?"<>|]', "", s).strip()
+    return s or "video"

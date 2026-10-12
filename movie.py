@@ -102,3 +102,9 @@ def mint_link(site, entry):
             xsrf = urllib.parse.unquote(c.value)
     body = json.dumps({"p": entry["p"]}).encode()
     headers = {"X-CSRF-TOKEN": site["csrf"], "X-XSRF-TOKEN": xsrf, "X-Requested-With": "XMLHttpRequest", "Content-Type": "application/json", "Accept": "application/json"}
+    _, out = fetch(site["opener"], site["mint"], referer=site["page"], data=body, headers=headers)
+    token = json.loads(out).get("x")
+    if not token:
+        raise ResolveError("site returned no token")
+    log("got embed token")
+    return site["mint"].rstrip("/") + "/" + urllib.parse.quote(token)

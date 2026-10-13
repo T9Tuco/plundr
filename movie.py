@@ -113,3 +113,12 @@ def mint_link(site, entry):
 def safe_name(s):
     s = re.sub(r'[\\/:*?"<>|]', "", s).strip()
     return s or "video"
+
+
+def human(n):
+    n = float(n)
+    for u in ("B", "KB", "MB", "GB"):
+        if n < 1024:
+            return f"{n:.1f} {u}"
+        n /= 1024
+    return f"{n:.1f} TB"

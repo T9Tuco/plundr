@@ -8,3 +8,5 @@ import termios
 import threading
 import time
 import tty
+
+enabled = sys.stdout.isatty() and not os.environ.get("NO_COLOR")

@@ -18,3 +18,5 @@ DARKRED = 88
 BONE = 230
 TEAL = 37
 GREY = 244
+
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")

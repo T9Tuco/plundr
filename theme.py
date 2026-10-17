@@ -11,3 +11,10 @@ import tty
 
 enabled = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
 animated = enabled and not os.environ.get("MOVIE_NOANIM")
+
+GOLD = 220
+RED = 160
+DARKRED = 88
+BONE = 230
+TEAL = 37
+GREY = 244

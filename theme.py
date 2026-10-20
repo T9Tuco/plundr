@@ -20,3 +20,9 @@ TEAL = 37
 GREY = 244
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+
+def c(code, text, bold=False):
+    if not enabled:
+        return text
+    return f"\x1b[{'1;' if bold else ''}38;5;{code}m{text}\x1b[0m"

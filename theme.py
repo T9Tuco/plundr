@@ -26,3 +26,8 @@ def c(code, text, bold=False):
     if not enabled:
         return text
     return f"\x1b[{'1;' if bold else ''}38;5;{code}m{text}\x1b[0m"
+
+
+def size():
+    s = shutil.get_terminal_size((80, 24))
+    return s.columns, s.lines

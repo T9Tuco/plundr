@@ -31,3 +31,11 @@ def c(code, text, bold=False):
 def size():
     s = shutil.get_terminal_size((80, 24))
     return s.columns, s.lines
+
+
+def fit(text, margin=4):
+    cols, _ = size()
+    plain = ANSI.sub("", text)
+    if len(plain) <= cols - margin:
+        return text
+    return plain[: cols - margin - 1] + "…"

@@ -21,6 +21,12 @@ GREY = 244
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
+_lock = threading.Lock()
+_spinner = None
+_row = 1
+_section = ""
+_in_app = False
+
 
 def c(code, text, bold=False):
     if not enabled:

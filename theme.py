@@ -51,3 +51,8 @@ def out(text=""):
     global _row
     print(fit(text, 2) if enabled else text)
     _row += 1
+
+
+def info(lines):
+    for line in lines:
+        out("  " + c(GREY, line))

@@ -45,3 +45,9 @@ def fit(text, margin=4):
     if len(plain) <= cols - margin:
         return text
     return plain[: cols - margin - 1] + "…"
+
+
+def out(text=""):
+    global _row
+    print(fit(text, 2) if enabled else text)
+    _row += 1

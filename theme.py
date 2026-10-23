@@ -65,3 +65,8 @@ def pause(text="Press Enter to continue"):
         input(f"  {text} ")
     finally:
         _row += 1
+
+
+def title(text):
+    print()
+    print(c(GOLD, text, True))

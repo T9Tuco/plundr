@@ -56,3 +56,12 @@ def out(text=""):
 def info(lines):
     for line in lines:
         out("  " + c(GREY, line))
+
+
+def pause(text="Press Enter to continue"):
+    global _row
+    out()
+    try:
+        input(f"  {text} ")
+    finally:
+        _row += 1

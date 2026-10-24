@@ -70,3 +70,7 @@ def pause(text="Press Enter to continue"):
 def title(text):
     print()
     print(c(GOLD, text, True))
+
+
+def option(i, text):
+    print(f"  {c(RED, str(i) + ')', True)} {text}")

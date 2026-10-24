@@ -74,3 +74,10 @@ def title(text):
 
 def option(i, text):
     print(f"  {c(RED, str(i) + ')', True)} {text}")
+
+
+def say(line):
+    with _lock:
+        if _spinner:
+            return
+        print(line, flush=True)

@@ -81,3 +81,9 @@ def say(line):
         if _spinner:
             return
         print(line, flush=True)
+
+
+def stamp(msg):
+    stamp_text = f"[{time.strftime('%H:%M:%S')}]"
+    if not enabled:
+        return f"{stamp_text} {msg}"

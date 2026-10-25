@@ -108,3 +108,12 @@ def log_line(line):
     if "progress" in line or "download finished" in line:
         return c(TEAL, line)
     return c(BONE, line)
+
+
+def progress_bar(pct, size_text, speed, eta):
+    try:
+        p = max(0.0, min(100.0, float(pct.rstrip("%"))))
+    except ValueError:
+        p = 0.0
+    width = 30
+    fill = int(width * p / 100)

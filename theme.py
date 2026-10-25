@@ -96,3 +96,15 @@ def stamp(msg):
     else:
         body = msg
     return f"{c(GREY, stamp_text)} {body}"
+
+
+def log_line(line):
+    if not enabled:
+        return line
+    if "ERROR" in line or "WARNING" in line:
+        return c(RED, line, True)
+    if "DONE:" in line:
+        return c(GOLD, line, True)
+    if "progress" in line or "download finished" in line:
+        return c(TEAL, line)
+    return c(BONE, line)

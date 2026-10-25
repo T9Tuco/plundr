@@ -87,3 +87,12 @@ def stamp(msg):
     stamp_text = f"[{time.strftime('%H:%M:%S')}]"
     if not enabled:
         return f"{stamp_text} {msg}"
+    if msg.startswith("ERROR") or msg.startswith("WARNING"):
+        body = c(RED, msg, True)
+    elif msg.startswith("DONE"):
+        body = c(GOLD, msg, True)
+    elif msg.startswith("progress") or msg.startswith("download finished"):
+        body = c(TEAL, msg)
+    else:
+        body = msg
+    return f"{c(GREY, stamp_text)} {body}"

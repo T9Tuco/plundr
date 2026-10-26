@@ -117,3 +117,6 @@ def progress_bar(pct, size_text, speed, eta):
         p = 0.0
     width = 30
     fill = int(width * p / 100)
+    if not enabled:
+        bar = "#" * fill + "-" * (width - fill)
+        return f"[{bar}] {pct:>7}  {size_text:>10}  {speed:>12}  ETA {eta:<8}"

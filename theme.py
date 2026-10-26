@@ -120,3 +120,7 @@ def progress_bar(pct, size_text, speed, eta):
     if not enabled:
         bar = "#" * fill + "-" * (width - fill)
         return f"[{bar}] {pct:>7}  {size_text:>10}  {speed:>12}  ETA {eta:<8}"
+    head = "☠" if fill < width else "$"
+    done = c(GOLD, "≈" * max(0, fill - 1) + (head if fill else ""), True) if fill else ""
+    rest = c(DARKRED, "." * (width - fill))
+    return f"{c(GREY, '[')}{done}{rest}{c(GREY, ']')} {c(GOLD, f'{pct:>7}', True)}  {c(BONE, f'{size_text:>10}')}  {c(TEAL, f'{speed:>12}')}  ETA {c(BONE, f'{eta:<8}')}"

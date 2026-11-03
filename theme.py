@@ -125,3 +125,10 @@ def progress_bar(pct, size_text, speed, eta):
     done = c(GOLD, "≈" * max(0, fill - 1) + (head if fill else ""), True) if fill else ""
     rest = c(DARKRED, "." * (width - fill))
     return f"{c(GREY, '[')}{done}{rest}{c(GREY, ']')} {c(GOLD, f'{pct:>7}', True)}  {c(BONE, f'{size_text:>10}')}  {c(TEAL, f'{speed:>12}')}  ETA {c(BONE, f'{eta:<8}')}"
+
+
+class Spinner:
+    def __init__(self, text):
+        self.text = text
+        self.stop = threading.Event()
+        self.thread = None

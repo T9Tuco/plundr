@@ -20,6 +20,7 @@ TEAL = 37
 GREY = 244
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 
 _lock = threading.Lock()
 _spinner = None

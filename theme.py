@@ -132,3 +132,14 @@ class Spinner:
         self.text = text
         self.stop = threading.Event()
         self.thread = None
+
+    def __enter__(self):
+        global _spinner
+        if not animated:
+            print(f"{self.text}...")
+            return self
+        _spinner = self
+        sys.stdout.write("\x1b[?25l")
+        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread.start()
+        return self

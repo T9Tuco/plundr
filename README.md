@@ -13,3 +13,11 @@ plundr does the redirect dance for you, pulls the stream down with yt-dlp and sh
 * copies the finished file to your Jellyfin folder over scp, keeps it local, or does both
 * shows running downloads live under the logo and keeps one log per job
 * has a dry run host that makes a tiny clip, so you can test everything without downloading a movie
+
+## how it works
+
+a movie page lists its hosters as rows of chips and every chip carries a token. plundr posts that token to the mint endpoint of the page, gets an embed link back and follows the redirects until the player page shows up. the player ships its config as a scrambled blob (rot13, base64, a character shift, a reversal, base64 again) which plundr unscrambles to find the stream address.
+
+the stream goes to yt-dlp. progress is parsed from a custom progress template and written to a log file. every download is its own transient systemd unit started with systemd-run, so the menu stays free and one failing job cannot touch another.
+
+the interface is plain ANSI escape codes on the alternate screen. the skull, the crossed bones and the lettering are rendered from small height maps with a light source in the upper left and drawn with half block characters, two pixels per cell.

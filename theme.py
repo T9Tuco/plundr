@@ -154,3 +154,14 @@ class Spinner:
                 sys.stdout.flush()
             i += 1
             self.stop.wait(0.08)
+
+    def __exit__(self, *exc):
+        global _spinner
+        if self.thread:
+            self.stop.set()
+            self.thread.join()
+            with _lock:
+                _spinner = None
+                sys.stdout.write("\r\x1b[K\x1b[?25h")
+                sys.stdout.flush()
+        return False

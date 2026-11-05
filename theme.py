@@ -143,3 +143,14 @@ class Spinner:
         self.thread = threading.Thread(target=self.run, daemon=True)
         self.thread.start()
         return self
+
+    def run(self):
+        i = 0
+        start = time.time()
+        while not self.stop.is_set():
+            dots = "." * (i // 3 % 4)
+            with _lock:
+                sys.stdout.write(f"\r  {c(GOLD, SPIN[i % len(SPIN)], True)} {c(BONE, self.text + dots)}{c(GREY, f'  {time.time() - start:.0f}s')}\x1b[K")
+                sys.stdout.flush()
+            i += 1
+            self.stop.wait(0.08)

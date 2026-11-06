@@ -20,6 +20,7 @@ import theme
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 LOCAL_DIR = "/mnt/pve/hdd-storage/media/downloads"
 HDD_MOUNT = "/mnt/pve/hdd-storage"
+LOG_DIR = "/root/voedl/logs"
 JUNK = ("@$", "^^", "~@", "%?", "*~", "!!", "#&")
 
 

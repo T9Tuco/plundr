@@ -24,6 +24,7 @@ LOG_DIR = "/root/voedl/logs"
 REMOTE_HOST = "192.168.68.102"
 REMOTE_DIR = "/mnt/hdd-storage/media/movies"
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+PRG = re.compile(r"^PRG (.*?)\|(.*?)\|(.*?)\|(\d+|NA)$")
 JUNK = ("@$", "^^", "~@", "%?", "*~", "!!", "#&")
 
 

@@ -36,6 +36,10 @@ class GoBack(Exception):
     pass
 
 
+def log(msg):
+    theme.say(theme.stamp(msg))
+
+
 def new_opener():
     jar = http.cookiejar.CookieJar()
     return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar)), jar

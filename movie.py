@@ -21,6 +21,8 @@ UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chr
 LOCAL_DIR = "/mnt/pve/hdd-storage/media/downloads"
 HDD_MOUNT = "/mnt/pve/hdd-storage"
 LOG_DIR = "/root/voedl/logs"
+REMOTE_HOST = "192.168.68.102"
+REMOTE_DIR = "/mnt/hdd-storage/media/movies"
 JUNK = ("@$", "^^", "~@", "%?", "*~", "!!", "#&")
 
 

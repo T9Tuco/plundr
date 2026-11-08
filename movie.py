@@ -153,3 +153,4 @@ def ask(prompt, default="", note=""):
             theme._row += 1
         return text or default
     text = input(f"{prompt}{suffix}: ").strip()
+    return text or default

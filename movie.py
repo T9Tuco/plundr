@@ -154,3 +154,11 @@ def ask(prompt, default="", note=""):
         return text or default
     text = input(f"{prompt}{suffix}: ").strip()
     return text or default
+
+
+def choose(title, options, default=None):
+    if theme.interactive():
+        idx = theme.pick(title, options, (default or 1) - 1)
+        if idx is None:
+            raise GoBack
+        return idx

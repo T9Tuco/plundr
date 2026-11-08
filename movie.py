@@ -162,3 +162,11 @@ def choose(title, options, default=None):
         if idx is None:
             raise GoBack
         return idx
+    theme.title(title)
+    for i, o in enumerate(options, 1):
+        theme.option(i, o)
+    while True:
+        text = ask("Number", str(default) if default else "")
+        if text.isdigit() and 1 <= int(text) <= len(options):
+            return int(text) - 1
+        print(f"Enter a number from 1 to {len(options)}")

@@ -170,3 +170,8 @@ def choose(title, options, default=None):
         if text.isdigit() and 1 <= int(text) <= len(options):
             return int(text) - 1
         print(f"Enter a number from 1 to {len(options)}")
+
+
+def progress_line(pct, size, speed, eta):
+    sys.stdout.write("\r" + theme.progress_bar(pct, size, speed, eta) + "\x1b[K")
+    sys.stdout.flush()

@@ -139,3 +139,17 @@ def human(n):
             return f"{n:.1f} {u}"
         n /= 1024
     return f"{n:.1f} TB"
+
+
+def ask(prompt, default="", note=""):
+    suffix = f" [{default}]" if default else ""
+    if theme.enabled:
+        theme.out(theme.c(theme.GOLD, prompt + suffix, True))
+        if note:
+            theme.info([note])
+        try:
+            text = input("  › ").strip()
+        finally:
+            theme._row += 1
+        return text or default
+    text = input(f"{prompt}{suffix}: ").strip()

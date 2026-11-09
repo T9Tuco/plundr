@@ -205,3 +205,11 @@ def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=
         return
     local.mkdir(parents=True, exist_ok=True)
     out = local / f"{name}.mp4"
+    if test:
+        log("TEST MODE: generating a small clip instead of downloading")
+        t0 = time.time()
+        gen = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=duration=8:size=320x240:rate=15", "-f", "lavfi", "-i", "sine=duration=8", "-c:v", "libx264", "-c:a", "aac", "-shortest", str(out)], capture_output=True, text=True)
+        if gen.returncode != 0 or not out.exists():
+            log(f"ERROR: ffmpeg failed: {gen.stderr.strip()}")
+            return
+        return finish(out, name, mode, host, test, t0)

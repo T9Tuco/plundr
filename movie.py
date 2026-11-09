@@ -175,3 +175,11 @@ def choose(title, options, default=None):
 def progress_line(pct, size, speed, eta):
     sys.stdout.write("\r" + theme.progress_bar(pct, size, speed, eta) + "\x1b[K")
     sys.stdout.flush()
+
+
+def run_cmd(cmd):
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    out = (p.stdout + p.stderr).strip()
+    if out:
+        print(out)
+    return p.returncode

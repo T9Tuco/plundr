@@ -183,3 +183,8 @@ def run_cmd(cmd):
     if out:
         print(out)
     return p.returncode
+
+
+def copy_remote(out, name, host, test=False):
+    target = f"{REMOTE_TEST_DIR if test else REMOTE_DIR}/{name}"
+    log(f"copying to {host}:{target}/")

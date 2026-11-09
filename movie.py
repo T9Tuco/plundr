@@ -259,3 +259,8 @@ def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=
             if f.suffix in (".part", ".ytdl") or ".part" in f.name or ".f" in f.name:
                 f.unlink()
         return
+    if inline:
+        print()
+    if rc != 0 or not out.exists():
+        log(f"ERROR: yt-dlp exited with code {rc}")
+        return

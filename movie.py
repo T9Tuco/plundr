@@ -213,3 +213,10 @@ def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=
             log(f"ERROR: ffmpeg failed: {gen.stderr.strip()}")
             return
         return finish(out, name, mode, host, test, t0)
+    ytdlp = shutil.which("yt-dlp") or str(Path(sys.executable).parent / "yt-dlp")
+    fmt = f"bv*+ba[language={lang}]/bv*+ba/b" if lang else "bv*+ba/b"
+    cmd = [
+        ytdlp, "--newline", "--no-colors", "--no-part", "--referer", referer,
+        "--progress-template", "download:PRG %(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress.downloaded_bytes)s",
+        "-f", fmt, "--merge-output-format", "mp4", "-o", str(out), data["source"],
+    ]

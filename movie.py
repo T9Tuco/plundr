@@ -220,3 +220,7 @@ def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=
         "--progress-template", "download:PRG %(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress.downloaded_bytes)s",
         "-f", fmt, "--merge-output-format", "mp4", "-o", str(out), data["source"],
     ]
+    log(f"audio: {lang or 'default'}  ->  {out}")
+    log("starting yt-dlp (Ctrl+C to cancel)")
+    t0 = time.time()
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)

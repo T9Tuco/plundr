@@ -224,3 +224,38 @@ def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=
     log("starting yt-dlp (Ctrl+C to cancel)")
     t0 = time.time()
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    last = 0.0
+    inline = False
+    try:
+        for raw in proc.stdout:
+            line = ANSI.sub("", raw).strip()
+            if not line:
+                continue
+            m = PRG.match(line)
+            if not m:
+                if inline:
+                    print()
+                    inline = False
+                log(line)
+                continue
+            pct, speed, eta, got = (g.strip() for g in m.groups())
+            size = human(got) if got.isdigit() else "?"
+            if sys.stdout.isatty():
+                progress_line(pct, size, speed, eta)
+                inline = True
+            if time.time() - last > 30:
+                last = time.time()
+                if inline:
+                    print()
+                    inline = False
+                log(f"progress {pct}  {size}  {speed}  ETA {eta}")
+        rc = proc.wait()
+    except KeyboardInterrupt:
+        proc.terminate()
+        proc.wait()
+        print()
+        log("cancelled")
+        for f in local.glob(f"{name}*"):
+            if f.suffix in (".part", ".ytdl") or ".part" in f.name or ".f" in f.name:
+                f.unlink()
+        return

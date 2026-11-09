@@ -196,3 +196,12 @@ def copy_remote(out, name, host, test=False):
         return False
     log("copied; rescan the Jellyfin library if it does not show up")
     return True
+
+
+def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=False):
+    local = Path(local_dir)
+    if local.is_relative_to(HDD_MOUNT) and not os.path.ismount(HDD_MOUNT):
+        log("ERROR: the HDD is not mounted, nothing downloaded")
+        return
+    local.mkdir(parents=True, exist_ok=True)
+    out = local / f"{name}.mp4"

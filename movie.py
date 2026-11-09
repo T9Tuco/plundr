@@ -188,3 +188,11 @@ def run_cmd(cmd):
 def copy_remote(out, name, host, test=False):
     target = f"{REMOTE_TEST_DIR if test else REMOTE_DIR}/{name}"
     log(f"copying to {host}:{target}/")
+    if run_cmd(["ssh", "-o", "BatchMode=yes", host, "mkdir", "-p", shlex.quote(target)]) != 0:
+        log("ERROR: could not create the target folder")
+        return False
+    if run_cmd(["scp", "-o", "BatchMode=yes", str(out), f"{host}:{target}/{name}{out.suffix}"]) != 0:
+        log("ERROR: scp failed")
+        return False
+    log("copied; rescan the Jellyfin library if it does not show up")
+    return True

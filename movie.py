@@ -264,3 +264,4 @@ def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=
     if rc != 0 or not out.exists():
         log(f"ERROR: yt-dlp exited with code {rc}")
         return
+    finish(out, name, mode, host, test, t0)

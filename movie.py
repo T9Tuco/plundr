@@ -265,3 +265,17 @@ def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=
         log(f"ERROR: yt-dlp exited with code {rc}")
         return
     finish(out, name, mode, host, test, t0)
+
+
+def finish(out, name, mode, host, test, t0):
+    log(f"download finished in {int(time.time() - t0)} s ({human(out.stat().st_size)})")
+    ok = True
+    if mode in (0, 2):
+        ok = copy_remote(out, name, host, test)
+    if mode == 0 and ok:
+        out.unlink()
+        log("local copy removed")
+    if ok:
+        log(f"DONE: {name}")
+    else:
+        log(f"download ok but copy failed, file is still at {out}")

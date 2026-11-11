@@ -179,6 +179,15 @@ def start_background(job):
     spec = logs / f"{unit}.json"
     spec.write_text(json.dumps(job))
     logfile = logs / f"{unit}.log"
+    cmd = [
+        "systemd-run", "--quiet", "--collect", f"--unit={unit}",
+        f"--property=StandardOutput=append:{logfile}", f"--property=StandardError=append:{logfile}",
+        f"--setenv=PATH={os.environ.get('PATH', os.defpath)}", "--setenv=HOME=/root",
+        sys.executable, str(Path(__file__).resolve()), "--job", str(spec),
+    ]
+    if run_cmd(cmd) != 0:
+        log("ERROR: could not start the background job")
+        return None
 
 
 def progress_line(pct, size, speed, eta):

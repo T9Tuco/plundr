@@ -172,6 +172,15 @@ def choose(title, options, default=None):
         print(f"Enter a number from 1 to {len(options)}")
 
 
+def start_background(job):
+    logs = Path(LOG_DIR)
+    logs.mkdir(parents=True, exist_ok=True)
+    unit = f"movie-{time.strftime('%Y%m%d-%H%M%S')}"
+    spec = logs / f"{unit}.json"
+    spec.write_text(json.dumps(job))
+    logfile = logs / f"{unit}.log"
+
+
 def progress_line(pct, size, speed, eta):
     sys.stdout.write("\r" + theme.progress_bar(pct, size, speed, eta) + "\x1b[K")
     sys.stdout.flush()

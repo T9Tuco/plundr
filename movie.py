@@ -188,6 +188,7 @@ def start_background(job):
     if run_cmd(cmd) != 0:
         log("ERROR: could not start the background job")
         return None
+    return logfile
 
 
 def progress_line(pct, size, speed, eta):

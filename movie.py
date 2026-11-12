@@ -298,3 +298,12 @@ def finish(out, name, mode, host, test, t0):
         log(f"DONE: {name}")
     else:
         log(f"download ok but copy failed, file is still at {out}")
+
+
+def test_site():
+    entries = [
+        {"lang": "Deutsch", "host": "VOE", "tag": "HD", "p": "test"},
+        {"lang": "English", "host": "VOE", "tag": "HD", "p": "test"},
+    ]
+    data = {"title": "Test Movie", "source": "test://clip", "audio_languages": [{"language": "German", "countryCode": "de"}, {"language": "English", "countryCode": "en"}]}
+    return entries, data

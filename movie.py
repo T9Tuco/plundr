@@ -309,3 +309,12 @@ def test_site():
     ]
     data = {"title": "Test Movie", "source": "test://clip", "audio_languages": [{"language": "German", "countryCode": "de"}, {"language": "English", "countryCode": "en"}]}
     return entries, data
+
+
+def new_download(local_dir, host):
+    theme.screen("New download")
+    url = ask("Paste a link", note=f"VOE embed or movie page, or {TEST_HOST} for a dry run")
+    test = url.replace("http://", "").replace("https://", "").split("/")[0] == TEST_HOST
+    if not test and not url.startswith("http"):
+        log("that is not a link")
+        return

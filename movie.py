@@ -362,3 +362,9 @@ def new_download(local_dir, host):
     mode = choose("Where should it go?", [f"{'Test folder' if test else 'Jellyfin movies folder'} ({host})", f"Local only ({local_dir})", "Both"])
     job = {"data": {"source": data["source"]}, "referer": referer, "name": name, "lang": lang, "mode": mode, "local_dir": str(Path(local_dir).resolve()), "host": host, "test": test}
     logfile = start_background(job)
+    if logfile:
+        theme.screen("New download")
+        theme.success("Plundering started", [name, f"log: {logfile.name}", "the crew keeps going if you close this shell"])
+        if not theme.enabled:
+            log("running in the background, you can close this shell")
+            log(f"watch it with: tail -f {logfile}")

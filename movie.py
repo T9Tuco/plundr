@@ -438,3 +438,10 @@ def view_logs():
                 break
             elif act == 4:
                 return
+
+
+def running_jobs_text():
+    r = subprocess.run(["systemctl", "list-units", "movie-*", "--state=running", "--no-legend", "--plain"], capture_output=True, text=True)
+    units = [l.split()[0].removesuffix(".service") for l in r.stdout.splitlines() if l.strip()]
+    if not units:
+        return "" if shutil.which("ffmpeg") else "WARNING: ffmpeg is missing"

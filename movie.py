@@ -384,3 +384,10 @@ def log_label(f):
     last = ANSI.sub("", lines[-1])[:60] if lines else ""
     state = "RUNNING" if active else "done"
     return f"{unit}  {when}  {human(st.st_size):>9}  {state:<7}  {last}"
+
+
+def show_log(f, count=40):
+    theme.screen("Log")
+    lines = f.read_text(errors="replace").splitlines()
+    if theme.interactive():
+        count = min(count, theme.body_height())

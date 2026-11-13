@@ -457,3 +457,16 @@ def running_jobs_text():
         pass
     count = f"{len(units)} download{'s' if len(units) > 1 else ''} running"
     return f"{count}   {last}" if last else count
+
+
+def main():
+    if len(sys.argv) > 2 and sys.argv[1] == "--job":
+        spec = Path(sys.argv[2])
+        job = json.loads(spec.read_text())
+        spec.unlink()
+        download(**job)
+        return
+    if len(sys.argv) > 2 and sys.argv[1] == "--resolve":
+        data = resolve(sys.argv[2])
+        print(json.dumps({k: data.get(k) for k in ("title", "audio_languages")}, indent=2))
+        return

@@ -360,3 +360,5 @@ def new_download(local_dir, host):
         lang = langs[0]["countryCode"]
     theme.screen("Destination")
     mode = choose("Where should it go?", [f"{'Test folder' if test else 'Jellyfin movies folder'} ({host})", f"Local only ({local_dir})", "Both"])
+    job = {"data": {"source": data["source"]}, "referer": referer, "name": name, "lang": lang, "mode": mode, "local_dir": str(Path(local_dir).resolve()), "host": host, "test": test}
+    logfile = start_background(job)

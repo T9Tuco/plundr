@@ -391,3 +391,8 @@ def show_log(f, count=40):
     lines = f.read_text(errors="replace").splitlines()
     if theme.interactive():
         count = min(count, theme.body_height())
+    theme.out(theme.c(theme.GOLD, f.name, True) + theme.c(theme.GREY, f"   last {min(count, len(lines))} of {len(lines)} lines"))
+    theme.out()
+    for line in lines[-count:]:
+        theme.out("  " + theme.log_line(ANSI.sub("", line.split("\r")[-1])))
+    theme.out()

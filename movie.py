@@ -358,3 +358,5 @@ def new_download(local_dir, host):
         lang = langs[choose("Which audio track?", [f"{l['language']} ({l['countryCode']})" for l in langs])]["countryCode"]
     elif langs:
         lang = langs[0]["countryCode"]
+    theme.screen("Destination")
+    mode = choose("Where should it go?", [f"{'Test folder' if test else 'Jellyfin movies folder'} ({host})", f"Local only ({local_dir})", "Both"])

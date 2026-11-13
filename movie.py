@@ -318,3 +318,30 @@ def new_download(local_dir, host):
     if not test and not url.startswith("http"):
         log("that is not a link")
         return
+    site = None
+    if test:
+        entries, data = test_site()
+        log(f"TEST MODE: fake site {TEST_HOST}, found {len(entries)} hosters")
+        labels = [f"{e['lang']:<8} {e['host']:<8} {e['tag']}" for e in entries]
+        theme.screen("Hoster")
+        choose("Which hoster?", labels)
+        referer = f"https://{TEST_HOST}/"
+        name = "Test Movie (2000)"
+        local_dir = str(Path(local_dir) / "test")
+    elif re.search(r"/e/[a-z0-9]+", url) or "voe" in url.split("/")[2]:
+        with theme.Spinner("Loading link"):
+            data = resolve(url)
+        referer = re.match(r"https?://[^/]+", url).group(0) + "/"
+        name = Path(data.get("title", "video")).stem
+    else:
+        with theme.Spinner("Loading page"):
+            site = parse_site(url)
+        log(f"found {len(site['entries'])} hosters")
+        labels = [f"{e['lang']:<8} {e['host']:<8} {e['tag']}" for e in site["entries"]]
+        theme.screen("Hoster")
+        entry = site["entries"][choose("Which hoster?", labels)]
+        with theme.Spinner("Resolving link"):
+            link = mint_link(site, entry)
+            data = resolve(link, site["opener"])
+        referer = site["page"]
+        name = site["name"] or Path(data.get("title", "video")).stem

@@ -396,3 +396,12 @@ def show_log(f, count=40):
     for line in lines[-count:]:
         theme.out("  " + theme.log_line(ANSI.sub("", line.split("\r")[-1])))
     theme.out()
+
+
+def follow_log(f):
+    theme.screen("Log (live)")
+    theme.info([f"following {f.name}, Ctrl+C to go back"])
+    try:
+        subprocess.run(["tail", "-n", "20", "-f", str(f)])
+    except KeyboardInterrupt:
+        pass

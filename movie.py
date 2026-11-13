@@ -405,3 +405,36 @@ def follow_log(f):
         subprocess.run(["tail", "-n", "20", "-f", str(f)])
     except KeyboardInterrupt:
         pass
+
+
+def view_logs():
+    while True:
+        files = list_logs()
+        theme.screen("Logs")
+        if not files:
+            theme.info(["no logs yet"])
+            theme.pause()
+            return
+        shown = files[:12]
+        try:
+            idx = choose("Select a log (newest first)", [log_label(f) for f in shown] + ["Back"])
+        except GoBack:
+            return
+        if idx == len(shown):
+            return
+        f = shown[idx]
+        count = 40
+        while True:
+            show_log(f, count)
+            try:
+                act = choose("Actions", ["Refresh", "Follow live", "Show more lines", "Back to the log list", "Back to the menu"])
+            except GoBack:
+                break
+            if act == 1:
+                follow_log(f)
+            elif act == 2:
+                count = 200
+            elif act == 3:
+                break
+            elif act == 4:
+                return

@@ -368,3 +368,8 @@ def new_download(local_dir, host):
         if not theme.enabled:
             log("running in the background, you can close this shell")
             log(f"watch it with: tail -f {logfile}")
+
+
+def list_logs():
+    files = sorted(Path(LOG_DIR).glob("movie-*.log"), key=lambda f: f.stat().st_mtime, reverse=True)
+    return files

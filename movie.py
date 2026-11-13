@@ -349,3 +349,12 @@ def new_download(local_dir, host):
     log(f"title: {data.get('title')}")
     log("audio tracks: " + (", ".join(f"{l['language']}/{l['countryCode']}" for l in langs) or "single"))
     theme.screen("File name")
+    theme.info([f"title: {data.get('title')}", "audio: " + (", ".join(f"{l['language']}" for l in langs) or "single")])
+    theme.out()
+    name = safe_name(ask("File name", name, "add the year for Jellyfin, e.g. Movie (2004)"))
+    lang = None
+    if len(langs) > 1:
+        theme.screen("Audio track")
+        lang = langs[choose("Which audio track?", [f"{l['language']} ({l['countryCode']})" for l in langs])]["countryCode"]
+    elif langs:
+        lang = langs[0]["countryCode"]

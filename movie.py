@@ -345,3 +345,7 @@ def new_download(local_dir, host):
             data = resolve(link, site["opener"])
         referer = site["page"]
         name = site["name"] or Path(data.get("title", "video")).stem
+    langs = data.get("audio_languages") or []
+    log(f"title: {data.get('title')}")
+    log("audio tracks: " + (", ".join(f"{l['language']}/{l['countryCode']}" for l in langs) or "single"))
+    theme.screen("File name")

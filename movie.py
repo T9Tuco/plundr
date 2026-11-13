@@ -445,3 +445,15 @@ def running_jobs_text():
     units = [l.split()[0].removesuffix(".service") for l in r.stdout.splitlines() if l.strip()]
     if not units:
         return "" if shutil.which("ffmpeg") else "WARNING: ffmpeg is missing"
+    last = ""
+    try:
+        with open(Path(LOG_DIR) / f"{units[-1]}.log", "rb") as fh:
+            fh.seek(0, 2)
+            fh.seek(max(0, fh.tell() - 4096))
+            for line in fh.read().decode("utf-8", "replace").splitlines():
+                if "progress" in line:
+                    last = line.split("progress", 1)[1].strip()
+    except OSError:
+        pass
+    count = f"{len(units)} download{'s' if len(units) > 1 else ''} running"
+    return f"{count}   {last}" if last else count

@@ -373,3 +373,14 @@ def new_download(local_dir, host):
 def list_logs():
     files = sorted(Path(LOG_DIR).glob("movie-*.log"), key=lambda f: f.stat().st_mtime, reverse=True)
     return files
+
+
+def log_label(f):
+    st = f.stat()
+    unit = f.stem
+    active = subprocess.run(["systemctl", "is-active", "--quiet", unit]).returncode == 0
+    when = time.strftime("%d.%m. %H:%M", time.localtime(st.st_mtime))
+    lines = f.read_text(errors="replace").strip().splitlines()
+    last = ANSI.sub("", lines[-1])[:60] if lines else ""
+    state = "RUNNING" if active else "done"
+    return f"{unit}  {when}  {human(st.st_size):>9}  {state:<7}  {last}"

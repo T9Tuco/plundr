@@ -477,3 +477,39 @@ def main():
     theme.status_provider = running_jobs_text
     if theme.interactive():
         theme.enter_app()
+    try:
+        theme.banner()
+    except KeyboardInterrupt:
+        pass
+    while True:
+        try:
+            theme.screen("Main menu")
+            pick = choose("What would you like to do?", ["New download", "Logs", "Change local folder", "Quit"])
+            if pick == 0:
+                new_download(local_dir, host)
+            elif pick == 1:
+                view_logs()
+            elif pick == 2:
+                theme.screen("Local folder")
+                local_dir = ask("Local folder", local_dir)
+            else:
+                return
+        except EOFError:
+            print()
+            return
+        except GoBack:
+            pass
+        except KeyboardInterrupt:
+            if not theme.enabled:
+                print()
+                log("back to menu (Ctrl+D or choose 4 to quit)")
+        except Exception as e:
+            if theme.enabled:
+                theme.screen("Error")
+                theme.out("  " + theme.c(theme.RED, f"ERROR: {e}", True))
+                try:
+                    theme.pause()
+                except (EOFError, KeyboardInterrupt):
+                    pass
+            else:
+                log(f"ERROR: {e}")

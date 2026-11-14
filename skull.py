@@ -43,3 +43,6 @@ def _index(rgb):
         if d < best_d:
             best, best_d = i, d
     return best
+
+
+_idx_cache = {}

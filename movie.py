@@ -470,3 +470,10 @@ def main():
         data = resolve(sys.argv[2])
         print(json.dumps({k: data.get(k) for k in ("title", "audio_languages")}, indent=2))
         return
+    local_dir = LOCAL_DIR
+    host = REMOTE_HOST
+    if not shutil.which("ffmpeg"):
+        log("WARNING: ffmpeg is missing")
+    theme.status_provider = running_jobs_text
+    if theme.interactive():
+        theme.enter_app()

@@ -32,3 +32,14 @@ def rgb_of(code):
 
 
 BONE_RAMP = [16, 58, 94, 101, 144, 180, 187, 223, 230, 231] + list(range(232, 256))
+
+
+def _index(rgb):
+    best, best_d = 16, 1e9
+    pool = BONE_RAMP if max(rgb) - min(rgb) < 70 and max(rgb) > 30 else range(16, 256)
+    for i in pool:
+        cand = rgb_of(i)
+        d = sum((a - b) ** 2 for a, b in zip(rgb, cand))
+        if d < best_d:
+            best, best_d = i, d
+    return best

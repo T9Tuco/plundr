@@ -19,3 +19,13 @@ LIGHT = (-0.52, -0.62, 0.58)
 _CUBE = [0, 95, 135, 175, 215, 255]
 _TEETH = [1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1]
 _cache = {}
+
+
+def rgb_of(code):
+    if code >= 232:
+        v = 8 + 10 * (code - 232)
+        return (v, v, v)
+    if code >= 16:
+        n = code - 16
+        return (_CUBE[n // 36], _CUBE[n // 6 % 6], _CUBE[n % 6])
+    return (200, 0, 0)

@@ -29,3 +29,6 @@ def rgb_of(code):
         n = code - 16
         return (_CUBE[n // 36], _CUBE[n // 6 % 6], _CUBE[n % 6])
     return (200, 0, 0)
+
+
+BONE_RAMP = [16, 58, 94, 101, 144, 180, 187, 223, 230, 231] + list(range(232, 256))

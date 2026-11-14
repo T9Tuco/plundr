@@ -60,3 +60,8 @@ def _fg(rgb, bg=False):
 
 def _ell(x, y, cx, cy, rx, ry):
     return 1 - ((x - cx) / rx) ** 2 - ((y - cy) / ry) ** 2
+
+
+def _smooth(a, b, v):
+    t = max(0.0, min(1.0, (v - a) / (b - a)))
+    return t * t * (3 - 2 * t)

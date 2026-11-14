@@ -46,3 +46,13 @@ def _index(rgb):
 
 
 _idx_cache = {}
+
+
+def _fg(rgb, bg=False):
+    base = 48 if bg else 38
+    if TRUECOLOR:
+        return f"\x1b[{base};2;{rgb[0]};{rgb[1]};{rgb[2]}m"
+    key = rgb
+    if key not in _idx_cache:
+        _idx_cache[key] = _index(rgb)
+    return f"\x1b[{base};5;{_idx_cache[key]}m"

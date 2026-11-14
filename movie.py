@@ -513,3 +513,7 @@ def main():
                     pass
             else:
                 log(f"ERROR: {e}")
+
+
+if __name__ == "__main__":
+    main()

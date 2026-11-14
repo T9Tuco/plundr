@@ -56,3 +56,7 @@ def _fg(rgb, bg=False):
     if key not in _idx_cache:
         _idx_cache[key] = _index(rgb)
     return f"\x1b[{base};5;{_idx_cache[key]}m"
+
+
+def _ell(x, y, cx, cy, rx, ry):
+    return 1 - ((x - cx) / rx) ** 2 - ((y - cy) / ry) ** 2

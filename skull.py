@@ -9,3 +9,9 @@ OPEN = 2
 ROWS = (H + OPEN) // 2
 
 TRUECOLOR = os.environ.get("COLORTERM", "") in ("truecolor", "24bit")
+BONE = (236, 224, 196)
+TOOTH = (248, 244, 230)
+GROOVE = (46, 36, 30)
+SOCKET = (26, 12, 12)
+MOUTH = (14, 6, 8)
+LIGHT = (-0.52, -0.62, 0.58)

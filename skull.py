@@ -7,3 +7,5 @@ W = SW + 2 * OX
 H = 26
 OPEN = 2
 ROWS = (H + OPEN) // 2
+
+TRUECOLOR = os.environ.get("COLORTERM", "") in ("truecolor", "24bit")

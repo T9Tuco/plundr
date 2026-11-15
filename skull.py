@@ -65,3 +65,6 @@ def _ell(x, y, cx, cy, rx, ry):
 def _smooth(a, b, v):
     t = max(0.0, min(1.0, (v - a) / (b - a)))
     return t * t * (3 - 2 * t)
+
+
+_BONES = [((1.9, 2.7), (32.1, 23.3)), ((32.1, 2.7), (1.9, 23.3))]

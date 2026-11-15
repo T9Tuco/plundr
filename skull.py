@@ -68,3 +68,25 @@ def _smooth(a, b, v):
 
 
 _BONES = [((1.9, 2.7), (32.1, 23.3)), ((32.1, 2.7), (1.9, 23.3))]
+
+
+def _bone(px, py):
+    best = None
+    for (ax, ay), (bx, by) in _BONES:
+        dx, dy = bx - ax, by - ay
+        ln = math.hypot(dx, dy)
+        ux, uy = dx / ln, dy / ln
+        t = max(0.0, min(ln, (px - ax) * ux + (py - ay) * uy))
+        d = math.hypot(px - (ax + ux * t), py - (ay + uy * t))
+        if d < 1.9:
+            zz = 2.8 * math.sqrt(1 - (d / 1.9) ** 2)
+            best = zz if best is None else max(best, zz)
+        nx, ny = -uy, ux
+        for sx, sy, sg in ((ax, ay, 1), (bx, by, -1)):
+            for off in (-1.7, 1.7):
+                cx = sx + ux * sg * 0.9 + nx * off
+                cy = sy + uy * sg * 0.9 + ny * off
+                dd = math.hypot(px - cx, py - cy)
+                if dd < 2.2:
+                    zz = 3.2 * math.sqrt(1 - (dd / 2.2) ** 2)
+                    best = zz if best is None else max(best, zz)

@@ -91,3 +91,11 @@ def _bone(px, py):
                     zz = 3.2 * math.sqrt(1 - (dd / 2.2) ** 2)
                     best = zz if best is None else max(best, zz)
     return best
+
+
+def _build():
+    z = [[None] * W for _ in range(H)]
+    kind = [[""] * W for _ in range(H)]
+    glow = [[0.0] * W for _ in range(H)]
+    part = [["u"] * W for _ in range(H)]
+    eyes = [(9.2, 11.6), (18.8, 11.6)]

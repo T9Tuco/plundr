@@ -99,3 +99,60 @@ def _build():
     glow = [[0.0] * W for _ in range(H)]
     part = [["u"] * W for _ in range(H)]
     eyes = [(9.2, 11.6), (18.8, 11.6)]
+    for y in range(H):
+        for x in range(W):
+            px, py = x - OX + 0.5, y + 0.5
+            zz = None
+            k = "bone"
+            e = _ell(px, py, 14, 9.8, 13.3, 9.9)
+            if e > 0:
+                zz = 9.5 * math.sqrt(e)
+            if py < 22:
+                ef = 1 - (abs(px - 14) / 9.2) ** 3 - (abs(py - 14.3) / 8.3) ** 3
+                if ef > 0:
+                    zf = 7.0 * _smooth(0.0, 0.55, ef)
+                    zz = zf if zz is None else max(zz, zf)
+            if zz is not None:
+                for sx in (6.0, 22.0):
+                    ec = _ell(px, py, sx, 14.6, 4.4, 3.5)
+                    if ec > 0:
+                        zz += 3.4 * math.sqrt(ec)
+            if 8 <= px < 20 and 19 <= py < 22:
+                zt = 5.0 + 3.2 * math.sqrt(max(0.0, 1 - ((px - 14) / 6.6) ** 2))
+                zz = zt if zz is None else max(zz, zt)
+                k = "tooth" if _TEETH[int(px) - 8] else "groove"
+            if py >= 22:
+                part[y][x] = "j"
+                ej = _ell(px, py, 14, 21.6, 9.2, 4.7)
+                zz = None
+                if ej > 0:
+                    zz = 6.0 * _smooth(0.0, 0.5, ej)
+                if 8 <= px < 20 and py < 24:
+                    zt = 4.6 + 3.0 * math.sqrt(max(0.0, 1 - ((px - 14) / 6.6) ** 2))
+                    zz = zt if zz is None else max(zz, zt)
+                    k = "tooth" if _TEETH[int(px) - 8] else "groove"
+            if zz is None:
+                bz = _bone(x + 0.5, y + 0.5)
+                if bz is not None:
+                    z[y][x] = bz
+                    kind[y][x] = "bone"
+                    part[y][x] = "b"
+                continue
+            for ex, ey in eyes:
+                eb = _ell(px, py, ex, ey - 4.2, 5.4, 1.6)
+                if eb > 0:
+                    zz += 2.6 * math.sqrt(eb)
+                es = _ell(px, py, ex, ey, 4.2, 3.4)
+                if es > 0:
+                    zz -= 8.0 * _smooth(0.0, 0.55, es)
+                    if es > 0.1:
+                        k = "socket"
+                        glow[y][x] = min(1.0, es / 0.75) ** 1.4
+            if py < 22:
+                en = max(_ell(px, py, 13.0, 17.9, 1.4, 2.3), _ell(px, py, 15.0, 17.9, 1.4, 2.3))
+                if en > 0:
+                    zz -= 5.0 * _smooth(0.0, 0.5, en)
+                    if en > 0.05:
+                        k = "nose"
+            z[y][x] = zz
+            kind[y][x] = k

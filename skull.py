@@ -90,3 +90,4 @@ def _bone(px, py):
                 if dd < 2.2:
                     zz = 3.2 * math.sqrt(1 - (dd / 2.2) ** 2)
                     best = zz if best is None else max(best, zz)
+    return best

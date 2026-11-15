@@ -156,3 +156,7 @@ def _build():
                         k = "nose"
             z[y][x] = zz
             kind[y][x] = k
+    pix = [[None] * W for _ in range(H)]
+    lx, ly, lz = LIGHT
+    ln = math.sqrt(lx * lx + ly * ly + lz * lz)
+    lx, ly, lz = lx / ln, ly / ln, lz / ln

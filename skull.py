@@ -160,3 +160,8 @@ def _build():
     lx, ly, lz = LIGHT
     ln = math.sqrt(lx * lx + ly * ly + lz * lz)
     lx, ly, lz = lx / ln, ly / ln, lz / ln
+
+    def zat(x, y):
+        if 0 <= x < W and 0 <= y < H and z[y][x] is not None:
+            return max(0.0, z[y][x])
+        return 0.0

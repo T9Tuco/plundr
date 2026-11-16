@@ -165,3 +165,34 @@ def _build():
         if 0 <= x < W and 0 <= y < H and z[y][x] is not None:
             return max(0.0, z[y][x])
         return 0.0
+
+    for y in range(H):
+        for x in range(W):
+            if z[y][x] is None:
+                continue
+            dx = (zat(x + 1, y) - zat(x - 1, y)) / 2
+            dy = (zat(x, y + 1) - zat(x, y - 1)) / 2
+            nx, ny, nz = -dx * 0.85, -dy * 0.85, 1.0
+            nl = math.sqrt(nx * nx + ny * ny + nz * nz)
+            diff = max(0.0, (nx * lx + ny * ly + nz * lz) / nl)
+            b = 0.2 + 0.88 * diff
+            k = kind[y][x]
+            if k == "socket":
+                base = tuple(int(c * (0.6 + 0.8 * diff)) for c in SOCKET)
+            elif k == "nose":
+                base = tuple(int(c * 0.8) for c in SOCKET)
+            elif k == "groove":
+                base = GROOVE
+            else:
+                src = TOOTH if k == "tooth" else BONE
+                bb = 0.55 + 0.45 * b if k == "tooth" else b
+                base = tuple(min(255, int(c * bb)) for c in src)
+            if part[y][x] == "b":
+                near = 9
+                for yy in range(max(0, y - 3), min(H, y + 4)):
+                    for xx in range(max(0, x - 3), min(W, x + 4)):
+                        if part[yy][xx] != "b" and z[yy][xx] is not None:
+                            near = min(near, max(abs(yy - y), abs(xx - x)))
+                f = min(1.0, 0.42 + 0.2 * near) if near < 9 else 1.0
+                base = tuple(int(c * 0.9 * f) for c in base)
+            pix[y][x] = (base, glow[y][x], part[y][x])

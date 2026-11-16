@@ -197,3 +197,9 @@ def _build():
                 base = tuple(int(c * 0.9 * f) for c in base)
             pix[y][x] = (base, glow[y][x], part[y][x])
     return pix
+
+
+def _pix():
+    if "pix" not in _cache:
+        _cache["pix"] = _build()
+    return _cache["pix"]

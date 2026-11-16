@@ -196,3 +196,4 @@ def _build():
                 f = min(1.0, 0.42 + 0.2 * near) if near < 9 else 1.0
                 base = tuple(int(c * 0.9 * f) for c in base)
             pix[y][x] = (base, glow[y][x], part[y][x])
+    return pix

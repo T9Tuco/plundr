@@ -221,3 +221,4 @@ def grid(jaw_open):
             for x in range(8 + OX, 20 + OX):
                 if g[y][x] is None:
                     g[y][x] = (MOUTH, 0.0, "m")
+    return g

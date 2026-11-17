@@ -222,3 +222,7 @@ def grid(jaw_open):
                 if g[y][x] is None:
                     g[y][x] = (MOUTH, 0.0, "m")
     return g
+
+
+def _mix(a, b, t):
+    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))

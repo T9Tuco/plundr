@@ -216,3 +216,8 @@ def grid(jaw_open):
                 continue
             ty = y + (dy if p[2] == "j" else 0)
             g[ty][x] = p
+    if dy:
+        for y in range(22, 22 + dy):
+            for x in range(8 + OX, 20 + OX):
+                if g[y][x] is None:
+                    g[y][x] = (MOUTH, 0.0, "m")

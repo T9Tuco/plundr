@@ -203,3 +203,16 @@ def _pix():
     if "pix" not in _cache:
         _cache["pix"] = _build()
     return _cache["pix"]
+
+
+def grid(jaw_open):
+    pix = _pix()
+    dy = OPEN if jaw_open else 0
+    g = [[None] * W for _ in range(H + OPEN)]
+    for y in range(H):
+        for x in range(W):
+            p = pix[y][x]
+            if p is None:
+                continue
+            ty = y + (dy if p[2] == "j" else 0)
+            g[ty][x] = p

@@ -226,3 +226,10 @@ def grid(jaw_open):
 
 def _mix(a, b, t):
     return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+
+def _color(p, eye):
+    base, glow, _ = p
+    if glow > 0:
+        return _mix(base, eye, min(1.0, glow * 0.95))
+    return base

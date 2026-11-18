@@ -255,3 +255,21 @@ def render(eye, jaw_open, reveal=ROWS, color=True):
                 out.append(_fg(_color(top, eye)) + _fg(_color(bot, eye), True) + "▀\x1b[0m")
         lines.append("".join(out))
     return lines
+
+
+def png(path, eye, jaw_open, scale=14):
+    import struct
+    import zlib
+
+    g = grid(jaw_open)
+    h = len(g)
+    w = W
+    raw = bytearray()
+    for y in range(h):
+        row = bytearray()
+        for x in range(w):
+            p = g[y][x]
+            rgb = _color(p, eye) if p else (12, 12, 16)
+            row += bytes(rgb) * scale
+        for _ in range(scale):
+            raw += b"\x00" + row

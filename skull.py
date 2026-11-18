@@ -233,3 +233,24 @@ def _color(p, eye):
     if glow > 0:
         return _mix(base, eye, min(1.0, glow * 0.95))
     return base
+
+
+def render(eye, jaw_open, reveal=ROWS, color=True):
+    g = grid(jaw_open)
+    lines = []
+    for r in range(ROWS):
+        if r >= reveal:
+            lines.append(" " * W)
+            continue
+        out = []
+        for x in range(W):
+            top, bot = g[2 * r][x], g[2 * r + 1][x]
+            if top is None and bot is None:
+                out.append(" ")
+            elif bot is None:
+                out.append(_fg(_color(top, eye)) + "▀\x1b[0m")
+            elif top is None:
+                out.append(_fg(_color(bot, eye)) + "▄\x1b[0m")
+            else:
+                out.append(_fg(_color(top, eye)) + _fg(_color(bot, eye), True) + "▀\x1b[0m")
+        lines.append("".join(out))

@@ -254,3 +254,4 @@ def render(eye, jaw_open, reveal=ROWS, color=True):
             else:
                 out.append(_fg(_color(top, eye)) + _fg(_color(bot, eye), True) + "▀\x1b[0m")
         lines.append("".join(out))
+    return lines

@@ -281,3 +281,8 @@ def png(path, eye, jaw_open, scale=14):
     data = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w * scale, h * scale, 8, 2, 0, 0, 0))
     data += chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b"")
     open(path, "wb").write(data)
+
+
+TW = 48
+TH = 14
+LH = 12

@@ -370,3 +370,4 @@ def _build_title():
             diff = max(0.0, (nx * lx + ny * ly + nz * lz) / nl)
             b = 0.34 + 0.8 * diff
             pix[y][x] = tuple(min(255, int(c * b)) for c in TOOTH)
+    return pix

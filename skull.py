@@ -349,3 +349,24 @@ def _build_title():
                     zz = 2.6 * math.sqrt(1 - (d / KNOB_R) ** 2)
                     best = zz if best is None else max(best, zz)
             z[y][x] = best
+    lx, ly, lz = LIGHT
+    ln = math.sqrt(lx * lx + ly * ly + lz * lz)
+    lx, ly, lz = lx / ln, ly / ln, lz / ln
+
+    def zat(x, y):
+        if 0 <= x < TW and 0 <= y < TH and z[y][x] is not None:
+            return z[y][x]
+        return 0.0
+
+    pix = [[None] * TW for _ in range(TH)]
+    for y in range(TH):
+        for x in range(TW):
+            if z[y][x] is None:
+                continue
+            dx = (zat(x + 1, y) - zat(x - 1, y)) / 2
+            dy = (zat(x, y + 1) - zat(x, y - 1)) / 2
+            nx, ny, nz = -dx * 0.9, -dy * 0.9, 1.0
+            nl = math.sqrt(nx * nx + ny * ny + nz * nz)
+            diff = max(0.0, (nx * lx + ny * ly + nz * lz) / nl)
+            b = 0.34 + 0.8 * diff
+            pix[y][x] = tuple(min(255, int(c * b)) for c in TOOTH)

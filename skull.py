@@ -326,3 +326,26 @@ def _glyph_shapes(ox):
                     for off in (-0.8, 0.8):
                         knobs.append((end[0] + ux * 0.25 - uy * off, end[1] + uy * 0.25 + ux * off))
     return segs, knobs
+
+
+def _build_title():
+    segs, knobs = _glyph_shapes(0)
+    z = [[None] * TW for _ in range(TH)]
+    for y in range(TH):
+        for x in range(TW):
+            px, py = x + 0.5, y + 0.5
+            best = None
+            for (ax, ay), (bx, by) in segs:
+                dx, dy = bx - ax, by - ay
+                ln2 = dx * dx + dy * dy
+                t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / ln2))
+                d = math.hypot(px - (ax + dx * t), py - (ay + dy * t))
+                if d < STROKE_R:
+                    zz = 2.0 * math.sqrt(1 - (d / STROKE_R) ** 2)
+                    best = zz if best is None else max(best, zz)
+            for kx, ky in knobs:
+                d = math.hypot(px - kx, py - ky)
+                if d < KNOB_R:
+                    zz = 2.6 * math.sqrt(1 - (d / KNOB_R) ** 2)
+                    best = zz if best is None else max(best, zz)
+            z[y][x] = best

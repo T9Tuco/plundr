@@ -371,3 +371,9 @@ def _build_title():
             b = 0.34 + 0.8 * diff
             pix[y][x] = tuple(min(255, int(c * b)) for c in TOOTH)
     return pix
+
+
+def _title_pix():
+    if "title" not in _cache:
+        _cache["title"] = _build_title()
+    return _cache["title"]

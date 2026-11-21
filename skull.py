@@ -306,3 +306,23 @@ NAME = "PLUNDR"
 def _glyph_shapes(ox):
     segs = []
     knobs = []
+    for ch_index, ch in enumerate(NAME):
+        gx = ox + ch_index * (_LETTER_W + _GAP)
+        lines = [[(x + gx, y) for x, y in poly] for poly in _GLYPHS[ch]]
+        count = {}
+        for poly in lines:
+            for pt in poly:
+                key = (round(pt[0], 1), round(pt[1], 1))
+                count[key] = count.get(key, 0) + 1
+        for poly in lines:
+            for a, b in zip(poly, poly[1:]):
+                segs.append((a, b))
+            for end, nxt in ((poly[0], poly[1]), (poly[-1], poly[-2])):
+                key = (round(end[0], 1), round(end[1], 1))
+                if count[key] == 1:
+                    dx, dy = end[0] - nxt[0], end[1] - nxt[1]
+                    ln = math.hypot(dx, dy)
+                    ux, uy = dx / ln, dy / ln
+                    for off in (-0.8, 0.8):
+                        knobs.append((end[0] + ux * 0.25 - uy * off, end[1] + uy * 0.25 + ux * off))
+    return segs, knobs

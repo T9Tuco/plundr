@@ -422,3 +422,4 @@ def title_lines(reveal=TW, shine=None):
             else:
                 out.append(_fg(top) + _fg(bot, True) + "▀\x1b[0m")
         lines.append("".join(out))
+    return lines

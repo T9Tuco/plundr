@@ -423,3 +423,26 @@ def title_lines(reveal=TW, shine=None):
                 out.append(_fg(top) + _fg(bot, True) + "▀\x1b[0m")
         lines.append("".join(out))
     return lines
+
+
+def title_png(path, scale=12, shine=None):
+    import struct
+    import zlib
+
+    g = title_grid()
+    raw = bytearray()
+    for y in range(TH):
+        row = bytearray()
+        for x in range(TW):
+            p = g[y][x]
+            row += bytes(p[0] if p else (12, 12, 16)) * scale
+        for _ in range(scale):
+            raw += b"\x00" + row
+
+    def chunk(t, d):
+        c = struct.pack(">I", len(d)) + t + d
+        return c + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+
+    data = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", TW * scale, TH * scale, 8, 2, 0, 0, 0))
+    data += chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b"")
+    open(path, "wb").write(data)

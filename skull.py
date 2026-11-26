@@ -391,3 +391,34 @@ def title_grid():
             if pix[y][x] is None and 0 <= y - 1 and 0 <= x - 1 and pix[y - 1][x - 1] is not None:
                 g[y][x] = (_SHADOW, 0.0, "s")
     return g
+
+
+def title_lines(reveal=TW, shine=None):
+    g = title_grid()
+    lines = []
+    for r in range(TH // 2):
+        out = []
+        for x in range(TW):
+            if x >= reveal:
+                out.append(" ")
+                continue
+            cells = []
+            for p in (g[2 * r][x], g[2 * r + 1][x]):
+                if p is None:
+                    cells.append(None)
+                    continue
+                rgb = p[0]
+                if shine is not None and p[2] == "t":
+                    k = math.exp(-(((x - shine) / 2.4) ** 2))
+                    rgb = tuple(min(255, int(c + (255 - c) * 0.75 * k)) for c in rgb)
+                cells.append(rgb)
+            top, bot = cells
+            if top is None and bot is None:
+                out.append(" ")
+            elif bot is None:
+                out.append(_fg(top) + "▀\x1b[0m")
+            elif top is None:
+                out.append(_fg(bot) + "▄\x1b[0m")
+            else:
+                out.append(_fg(top) + _fg(bot, True) + "▀\x1b[0m")
+        lines.append("".join(out))

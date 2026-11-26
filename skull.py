@@ -377,3 +377,17 @@ def _title_pix():
     if "title" not in _cache:
         _cache["title"] = _build_title()
     return _cache["title"]
+
+
+def title_grid():
+    pix = _title_pix()
+    g = [[None] * TW for _ in range(TH)]
+    for y in range(TH):
+        for x in range(TW):
+            if pix[y][x] is not None:
+                g[y][x] = (pix[y][x], 0.0, "t")
+    for y in range(TH):
+        for x in range(TW):
+            if pix[y][x] is None and 0 <= y - 1 and 0 <= x - 1 and pix[y - 1][x - 1] is not None:
+                g[y][x] = (_SHADOW, 0.0, "s")
+    return g

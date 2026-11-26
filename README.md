@@ -21,3 +21,9 @@ a movie page lists its hosters as rows of chips and every chip carries a token. 
 the stream goes to yt-dlp. progress is parsed from a custom progress template and written to a log file. every download is its own transient systemd unit started with systemd-run, so the menu stays free and one failing job cannot touch another.
 
 the interface is plain ANSI escape codes on the alternate screen. the skull, the crossed bones and the lettering are rendered from small height maps with a light source in the upper left and drawn with half block characters, two pixels per cell.
+
+## the part you should read first
+
+downloading from streaming sites can break their terms of service, and depending on the content and on where you live it can break copyright law. plundr is meant for videos you have the right to keep. what you point it at is your decision and your responsibility.
+
+it also works by imitating a browser against pages that were never meant to be scripted. those pages change without notice, so expect it to break every now and then. the unscrambling step in particular is a moving target.

@@ -27,6 +27,11 @@ TAGLINE = "~ plunder the seven seas of streaming ~"
 EYE_PULSE = [DARKRED, DARKRED, 124, RED, 196, 196, RED, 124]
 SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 
+LOGO_TOP = 1
+LOGO_H = 14
+STATUS_ROW = 15
+CONTENT_ROW = 17
+
 _lock = threading.Lock()
 _spinner = None
 _row = 1

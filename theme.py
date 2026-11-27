@@ -31,6 +31,9 @@ LOGO_TOP = 1
 LOGO_H = 14
 STATUS_ROW = 15
 CONTENT_ROW = 17
+EYE_ROWS = (3, 4, 5, 6, 7)
+TITLE_ROWS = (2, 3, 4, 5, 6, 7, 8)
+SKULL_PAD = 2 + skull.W + 2
 
 _lock = threading.Lock()
 _spinner = None

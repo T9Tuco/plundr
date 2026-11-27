@@ -35,6 +35,8 @@ EYE_ROWS = (3, 4, 5, 6, 7)
 TITLE_ROWS = (2, 3, 4, 5, 6, 7, 8)
 SKULL_PAD = 2 + skull.W + 2
 
+status_provider = None
+
 _lock = threading.Lock()
 _spinner = None
 _row = 1

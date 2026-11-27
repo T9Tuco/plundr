@@ -22,6 +22,9 @@ TEAL = 37
 GREY = 244
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+TAGLINE = "~ plunder the seven seas of streaming ~"
+EYE_PULSE = [DARKRED, DARKRED, 124, RED, 196, 196, RED, 124]
 SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 
 _lock = threading.Lock()

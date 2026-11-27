@@ -9,6 +9,8 @@ import threading
 import time
 import tty
 
+import skull
+
 enabled = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
 animated = enabled and not os.environ.get("MOVIE_NOANIM")
 

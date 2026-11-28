@@ -73,6 +73,15 @@ def body_height():
     return max(5, rows - _row - 9)
 
 
+def enter_app():
+    global _in_app
+    if enabled and not _in_app:
+        _in_app = True
+        sys.stdout.write("\x1b[?1049h\x1b[2J\x1b[H")
+        sys.stdout.flush()
+        atexit.register(leave_app)
+
+
 def out(text=""):
     global _row
     print(fit(text, 2) if enabled else text)

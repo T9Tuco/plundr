@@ -99,6 +99,11 @@ def _right_block(cols, tag, section, shine=None):
     rows = [""] * LOGO_H
     for i, line in enumerate(skull.title_lines(cols, shine)):
         rows[2 + i] = line
+    if cols >= skull.TW:
+        rows[10] = c(TEAL, TAGLINE[:tag])
+        if section:
+            rows[12] = c(RED, "› ", True) + c(BONE, section, True)
+    return rows
 
 
 def out(text=""):

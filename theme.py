@@ -68,6 +68,11 @@ def fit(text, margin=4):
     return plain[: cols - margin - 1] + "…"
 
 
+def body_height():
+    _, rows = size()
+    return max(5, rows - _row - 9)
+
+
 def out(text=""):
     global _row
     print(fit(text, 2) if enabled else text)

@@ -106,6 +106,17 @@ def _right_block(cols, tag, section, shine=None):
     return rows
 
 
+def _frame(cols, eye, jaw_open, tag=None, section="", reveal=skull.ROWS, shine=None):
+    left = _skull_lines(eye, jaw_open, reveal)
+    right = _right_block(cols, len(TAGLINE) if tag is None else tag, section, shine)
+    out = []
+    for i in range(LOGO_H):
+        l = left[i] if i < len(left) else ""
+        pad = " " * max(0, SKULL_PAD - len(ANSI.sub("", l)))
+        out.append(l + pad + right[i])
+    return out
+
+
 def out(text=""):
     global _row
     print(fit(text, 2) if enabled else text)

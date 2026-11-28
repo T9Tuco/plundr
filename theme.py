@@ -90,6 +90,11 @@ def leave_app():
         sys.stdout.flush()
 
 
+def _skull_lines(eye, jaw_open, reveal=skull.ROWS):
+    rgb = skull.rgb_of(eye) if isinstance(eye, int) else eye
+    return ["  " + l for l in skull.render(rgb, jaw_open, reveal)]
+
+
 def out(text=""):
     global _row
     print(fit(text, 2) if enabled else text)

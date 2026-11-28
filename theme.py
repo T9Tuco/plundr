@@ -82,6 +82,14 @@ def enter_app():
         atexit.register(leave_app)
 
 
+def leave_app():
+    global _in_app
+    if _in_app:
+        _in_app = False
+        sys.stdout.write("\x1b[?25h\x1b[?1049l")
+        sys.stdout.flush()
+
+
 def out(text=""):
     global _row
     print(fit(text, 2) if enabled else text)

@@ -55,6 +55,11 @@ def size():
     return s.columns, s.lines
 
 
+def interactive():
+    cols, rows = size()
+    return animated and sys.stdin.isatty() and rows >= 26 and cols >= 88
+
+
 def fit(text, margin=4):
     cols, _ = size()
     plain = ANSI.sub("", text)

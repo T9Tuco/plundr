@@ -95,6 +95,12 @@ def _skull_lines(eye, jaw_open, reveal=skull.ROWS):
     return ["  " + l for l in skull.render(rgb, jaw_open, reveal)]
 
 
+def _right_block(cols, tag, section, shine=None):
+    rows = [""] * LOGO_H
+    for i, line in enumerate(skull.title_lines(cols, shine)):
+        rows[2 + i] = line
+
+
 def out(text=""):
     global _row
     print(fit(text, 2) if enabled else text)

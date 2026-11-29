@@ -134,6 +134,9 @@ def draw_status(tick=0, text=None):
     _paint_status(tick)
 
 
+draw_status.last = ""
+
+
 def out(text=""):
     global _row
     print(fit(text, 2) if enabled else text)

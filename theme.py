@@ -176,6 +176,19 @@ def banner():
 def screen(section=""):
     global _row, _section
     _section = section
+    if interactive():
+        draw_logo()
+        draw_status()
+        sys.stdout.write(f"\x1b[{CONTENT_ROW};1H\x1b[J")
+        sys.stdout.flush()
+        _row = CONTENT_ROW
+    elif enabled:
+        sys.stdout.write("\x1b[H\x1b[2J")
+        print(c(GOLD, "  ☠  P L U N D R", True) + (c(GREY, "  ›  ") + c(BONE, section, True) if section else ""))
+        print()
+        _row = 3
+    else:
+        print()
 
 
 def out(text=""):

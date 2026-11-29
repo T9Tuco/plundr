@@ -151,6 +151,26 @@ def banner():
     if not interactive():
         return
     sys.stdout.write("\x1b[?25l\x1b[2J")
+    try:
+        width = skull.TW
+        for r in range(0, skull.ROWS + 1):
+            draw_logo(0, DARKRED, False, 0, reveal=r)
+            time.sleep(0.045)
+        for cols in range(0, width + 1, 4):
+            draw_logo(cols, DARKRED, False, 0)
+            time.sleep(0.04)
+        draw_logo(width, DARKRED, False, 0)
+        for eye, jaw in ((RED, True), (GOLD, False), (RED, True), (GOLD, False), (RED, True), (RED, False)):
+            draw_logo(width, eye, jaw, 0)
+            time.sleep(0.13)
+        for n in range(0, len(TAGLINE) + 1, 2):
+            draw_logo(width, RED, False, n, only=(10,))
+            time.sleep(0.015)
+        draw_logo(width, RED, False)
+        time.sleep(0.25)
+    finally:
+        sys.stdout.write("\x1b[?25h")
+        sys.stdout.flush()
 
 
 def out(text=""):

@@ -127,6 +127,13 @@ def draw_logo(cols=None, eye=RED, jaw=False, tag=None, only=None, reveal=skull.R
     sys.stdout.flush()
 
 
+def draw_status(tick=0, text=None):
+    if text is None:
+        text = status_provider() if status_provider else ""
+    draw_status.last = text
+    _paint_status(tick)
+
+
 def out(text=""):
     global _row
     print(fit(text, 2) if enabled else text)

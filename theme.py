@@ -147,6 +147,12 @@ def _paint_status(tick):
     sys.stdout.flush()
 
 
+def banner():
+    if not interactive():
+        return
+    sys.stdout.write("\x1b[?25l\x1b[2J")
+
+
 def out(text=""):
     global _row
     print(fit(text, 2) if enabled else text)

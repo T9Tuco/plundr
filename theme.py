@@ -173,6 +173,11 @@ def banner():
         sys.stdout.flush()
 
 
+def screen(section=""):
+    global _row, _section
+    _section = section
+
+
 def out(text=""):
     global _row
     print(fit(text, 2) if enabled else text)

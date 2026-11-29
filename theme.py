@@ -137,6 +137,16 @@ def draw_status(tick=0, text=None):
 draw_status.last = ""
 
 
+def _paint_status(tick):
+    text = draw_status.last
+    if text:
+        line = "  " + c(GOLD, SPIN[tick % len(SPIN)], True) + " " + c(TEAL, fit(text, 8))
+    else:
+        line = ""
+    sys.stdout.write(f"\x1b[{STATUS_ROW};1H{line}\x1b[K")
+    sys.stdout.flush()
+
+
 def out(text=""):
     global _row
     print(fit(text, 2) if enabled else text)

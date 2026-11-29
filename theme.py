@@ -117,6 +117,16 @@ def _frame(cols, eye, jaw_open, tag=None, section="", reveal=skull.ROWS, shine=N
     return out
 
 
+def draw_logo(cols=None, eye=RED, jaw=False, tag=None, only=None, reveal=skull.ROWS, shine=None):
+    cols = skull.TW if cols is None else cols
+    buf = []
+    for i, line in enumerate(_frame(cols, eye, jaw, tag, _section, reveal, shine)):
+        if only is None or i in only:
+            buf.append(f"\x1b[{LOGO_TOP + i};1H{line}\x1b[K")
+    sys.stdout.write("".join(buf))
+    sys.stdout.flush()
+
+
 def out(text=""):
     global _row
     print(fit(text, 2) if enabled else text)

@@ -232,6 +232,8 @@ def pick(heading, options, default=0):
     saved = termios.tcgetattr(fd)
     top = _row
     idx = max(0, min(default, len(options) - 1))
+    sys.stdout.write(f"\x1b[{top};1H\x1b[?25l{c(GOLD, heading, True)}\x1b[K")
+    result = None
 
 
 def say(line):

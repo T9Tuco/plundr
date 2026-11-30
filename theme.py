@@ -309,6 +309,7 @@ def pick(heading, options, default=0):
         termios.tcsetattr(fd, termios.TCSADRAIN, saved)
         sys.stdout.write("\x1b[?25h")
         sys.stdout.flush()
+    return result
 
 
 def say(line):

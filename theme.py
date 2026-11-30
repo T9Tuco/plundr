@@ -226,6 +226,14 @@ def _option_line(i, label, selected):
     return f"    {c(GREY, str(i + 1))}  {c(BONE, fit(label, 12))}"
 
 
+def pick(heading, options, default=0):
+    global _row
+    fd = sys.stdin.fileno()
+    saved = termios.tcgetattr(fd)
+    top = _row
+    idx = max(0, min(default, len(options) - 1))
+
+
 def say(line):
     with _lock:
         if _spinner:

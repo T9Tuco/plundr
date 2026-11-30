@@ -220,6 +220,12 @@ def option(i, text):
     print(f"  {c(RED, str(i) + ')', True)} {text}")
 
 
+def _option_line(i, label, selected):
+    if selected:
+        return f"  {c(GOLD, '▸', True)} {c(RED, str(i + 1), True)}  {c(GOLD, fit(label, 12), True)}"
+    return f"    {c(GREY, str(i + 1))}  {c(BONE, fit(label, 12))}"
+
+
 def say(line):
     with _lock:
         if _spinner:

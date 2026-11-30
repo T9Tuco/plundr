@@ -234,6 +234,81 @@ def pick(heading, options, default=0):
     idx = max(0, min(default, len(options) - 1))
     sys.stdout.write(f"\x1b[{top};1H\x1b[?25l{c(GOLD, heading, True)}\x1b[K")
     result = None
+    try:
+        tty.setcbreak(fd)
+        for i, label in enumerate(options):
+            sys.stdout.write(f"\x1b[{top + 1 + i};1H{_option_line(i, label, i == idx)}\x1b[K")
+            sys.stdout.flush()
+            time.sleep(0.025)
+        hint_row = top + len(options) + 2
+        sys.stdout.write(f"\x1b[{hint_row};1H{c(GREY, '  ↑ ↓ move   Enter select   Esc back')}\x1b[K")
+        sys.stdout.flush()
+
+        def repaint():
+            for i, label in enumerate(options):
+                sys.stdout.write(f"\x1b[{top + 1 + i};1H{_option_line(i, label, i == idx)}\x1b[K")
+            sys.stdout.flush()
+
+        tick = 0
+        shine = None
+        while True:
+            ready, _, _ = _select.select([fd], [], [], 0.1)
+            if not ready:
+                tick += 1
+                if shine is None and tick % 90 == 45:
+                    shine = -3.0
+                if shine is not None:
+                    draw_logo(only=TITLE_ROWS, eye=EYE_PULSE[tick % len(EYE_PULSE)], shine=shine)
+                    shine += 3.0
+                    if shine > skull.TW + 3:
+                        shine = None
+                        draw_logo(only=TITLE_ROWS)
+                else:
+                    draw_logo(only=EYE_ROWS, eye=EYE_PULSE[tick % len(EYE_PULSE)])
+                if tick % 20 == 0:
+                    draw_status(tick)
+                else:
+                    _paint_status(tick)
+                if tick % 70 == 0:
+                    for jaw in (True, False, True, False):
+                        draw_logo(eye=RED, jaw=jaw)
+                        time.sleep(0.09)
+                continue
+            data = os.read(fd, 32)
+            if data in (b"\x1b[A", b"\x1bOA", b"k"):
+                idx = (idx - 1) % len(options)
+                repaint()
+            elif data in (b"\x1b[B", b"\x1bOB", b"j", b"\t"):
+                idx = (idx + 1) % len(options)
+                repaint()
+            elif data in (b"\r", b"\n"):
+                result = idx
+                break
+            elif data in (b"\x1b", b"q"):
+                result = None
+                break
+            elif data == b"\x03":
+                raise KeyboardInterrupt
+            elif data == b"\x04":
+                raise EOFError
+            elif len(data) == 1 and data.isdigit() and 1 <= int(data) <= min(9, len(options)):
+                idx = int(data) - 1
+                repaint()
+                result = idx
+                break
+        if result is not None:
+            for _ in range(2):
+                sys.stdout.write(f"\x1b[{top + 1 + idx};1H{c(BONE, '  ▸ ' + str(idx + 1) + '  ' + fit(options[idx], 12), True)}\x1b[K")
+                sys.stdout.flush()
+                time.sleep(0.05)
+                repaint()
+                time.sleep(0.05)
+        sys.stdout.write(f"\x1b[{hint_row + 1};1H")
+        _row = hint_row + 1
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, saved)
+        sys.stdout.write("\x1b[?25h")
+        sys.stdout.flush()
 
 
 def say(line):

@@ -42,3 +42,7 @@ plundr
 the shebang of movie.py points at the venv python, so adjust it if your checkout does not live in /root/voedl.
 
 keys in the menus: arrows or j and k to move, enter to select, a digit to jump to an entry, esc to go back, ctrl+d to leave.
+
+## dry run
+
+type movie.test instead of a link and plundr pretends to be a site: two hosters, two audio tracks and an eight second test clip made by ffmpeg. the clip goes to a test folder next to your library, never into it. use it to check the whole chain from the menu to the copy.

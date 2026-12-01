@@ -27,3 +27,18 @@ the interface is plain ANSI escape codes on the alternate screen. the skull, the
 downloading from streaming sites can break their terms of service, and depending on the content and on where you live it can break copyright law. plundr is meant for videos you have the right to keep. what you point it at is your decision and your responsibility.
 
 it also works by imitating a browser against pages that were never meant to be scripted. those pages change without notice, so expect it to break every now and then. the unscrambling step in particular is a moving target.
+
+## run it
+
+you need python 3.11 or newer, ffmpeg, yt-dlp and a terminal of at least 88 columns by 26 rows for the full logo. smaller terminals get a compact header and numbered menus. truecolor looks best, 256 colours works too.
+
+```
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+./install.sh
+plundr
+```
+
+the shebang of movie.py points at the venv python, so adjust it if your checkout does not live in /root/voedl.
+
+keys in the menus: arrows or j and k to move, enter to select, a digit to jump to an entry, esc to go back, ctrl+d to leave.

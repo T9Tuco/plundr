@@ -312,6 +312,16 @@ def pick(heading, options, default=0):
     return result
 
 
+def success(text, lines=()):
+    global _row
+    if not animated:
+        out(text)
+        info(lines)
+        return
+    width = 36
+    sys.stdout.write("\x1b[?25l")
+
+
 def say(line):
     with _lock:
         if _spinner:

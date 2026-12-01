@@ -46,3 +46,16 @@ keys in the menus: arrows or j and k to move, enter to select, a digit to jump t
 ## dry run
 
 type movie.test instead of a link and plundr pretends to be a site: two hosters, two audio tracks and an eight second test clip made by ffmpeg. the clip goes to a test folder next to your library, never into it. use it to check the whole chain from the menu to the copy.
+
+## configure
+
+the paths live at the top of movie.py.
+
+* LOCAL_DIR is where downloads land first
+* HDD_MOUNT is a mount point that has to be mounted before anything is written below it
+* REMOTE_HOST is the machine that runs the media server
+* REMOTE_DIR is the movie folder on that machine
+* REMOTE_TEST_DIR is the folder used by the dry run
+* LOG_DIR holds one log per job
+
+set NO_COLOR=1 for plain text and MOVIE_NOANIM=1 to skip the animations.

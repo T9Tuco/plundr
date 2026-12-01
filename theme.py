@@ -320,6 +320,21 @@ def success(text, lines=()):
         return
     width = 36
     sys.stdout.write("\x1b[?25l")
+    try:
+        for i in range(width + 1):
+            bar = c(GOLD, "━" * i, True) + c(DARKRED, "─" * (width - i))
+            sys.stdout.write(f"\r  {bar}\x1b[K")
+            sys.stdout.flush()
+            time.sleep(0.012)
+        sys.stdout.write("\r\x1b[K")
+        print("  " + c(GOLD, "✓ ", True) + c(BONE, text, True))
+        _row += 1
+        info(lines)
+        sys.stdout.flush()
+        time.sleep(1.6)
+    finally:
+        sys.stdout.write("\x1b[?25h")
+        sys.stdout.flush()
 
 
 def say(line):

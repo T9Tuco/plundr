@@ -1,0 +1,37 @@
+import base64
+import codecs
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import movie
+
+
+def encode_payload(data, junk=False):
+    raw = base64.b64encode(json.dumps(data).encode()).decode()
+    shifted = "".join(chr(ord(c) + 3) for c in raw[::-1])
+    blob = base64.b64encode(shifted.encode("latin1")).decode()
+    if junk:
+        blob = blob[:6] + "@$" + blob[6:12] + "^^" + blob[12:]
+    return codecs.encode(blob, "rot13")
+
+
+def player_page(data):
+    return '<html><script type="application/json">["' + encode_payload(data) + '"]</script></html>'
+
+
+SITE_PAGE = (
+    '<html><head><title>Test Film jetzt kostenlos - Site</title>'
+    '<meta name="csrf-token" content="tok"></head><body>'
+    '<div class="provider-row"><span class="provider-row__lang">Deutsch</span>'
+    '<button data-p="abc" aria-label="VOE"><span class="provider-chip__metadata-tag">HD</span></button>'
+    '<button data-p="def" aria-label="Streamtape"><span class="provider-chip__metadata-tag">SD</span></button></div>'
+    '<div class="provider-row"><span class="provider-row__lang">English</span>'
+    '<button data-p="ghi" aria-label="VOE"><span class="provider-chip__metadata-tag">HD</span></button></div>'
+    '</body></html>'
+)

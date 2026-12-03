@@ -35,3 +35,17 @@ SITE_PAGE = (
     '<button data-p="ghi" aria-label="VOE"><span class="provider-chip__metadata-tag">HD</span></button></div>'
     '</body></html>'
 )
+
+
+class HumanTest(unittest.TestCase):
+    def test_bytes(self):
+        self.assertEqual(movie.human(0), "0.0 B")
+
+    def test_kilobytes(self):
+        self.assertEqual(movie.human(1536), "1.5 KB")
+
+    def test_gigabytes(self):
+        self.assertEqual(movie.human(5 * 1024 ** 3), "5.0 GB")
+
+    def test_terabytes(self):
+        self.assertEqual(movie.human(5 * 1024 ** 4), "5.0 TB")

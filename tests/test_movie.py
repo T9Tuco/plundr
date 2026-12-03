@@ -106,3 +106,18 @@ class ResolveTest(unittest.TestCase):
         self.pages["https://v.example/e/abc"] = '<script>window.location.href = "https://w.example/p";</script>'
         self.pages["https://w.example/p"] = player_page({"source": "https://cdn/q.m3u8"})
         self.assertEqual(movie.resolve("https://v.example/e/abc")["source"], "https://cdn/q.m3u8")
+
+    def test_page_without_source_fails(self):
+        self.pages["https://v.example/e/abc"] = "<html>nothing here</html>"
+        with self.assertRaises(movie.ResolveError):
+            movie.resolve("https://v.example/e/abc")
+
+    def test_payload_without_source_fails(self):
+        self.pages["https://v.example/e/abc"] = player_page({"title": "T"})
+        with self.assertRaises(movie.ResolveError):
+            movie.resolve("https://v.example/e/abc")
+
+    def test_redirect_loop_gives_up(self):
+        self.pages["https://v.example/e/abc"] = '<meta http-equiv="refresh" content="0; url=https://v.example/e/abc">'
+        with self.assertRaises(movie.ResolveError):
+            movie.resolve("https://v.example/e/abc")

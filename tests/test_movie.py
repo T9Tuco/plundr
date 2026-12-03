@@ -121,3 +121,29 @@ class ResolveTest(unittest.TestCase):
         self.pages["https://v.example/e/abc"] = '<meta http-equiv="refresh" content="0; url=https://v.example/e/abc">'
         with self.assertRaises(movie.ResolveError):
             movie.resolve("https://v.example/e/abc")
+
+
+class ParseSiteTest(unittest.TestCase):
+    def setUp(self):
+        self.original = movie.fetch
+        movie.fetch = lambda opener, url, referer=None, data=None, headers=None: ("https://site.example/film/1", SITE_PAGE)
+
+    def tearDown(self):
+        movie.fetch = self.original
+
+    def test_reads_title_and_csrf(self):
+        site = movie.parse_site("https://site.example/film/1")
+        self.assertEqual(site["name"], "Test Film")
+        self.assertEqual(site["csrf"], "tok")
+
+    def test_default_mint_endpoint(self):
+        self.assertEqual(movie.parse_site("https://site.example/film/1")["mint"], "https://site.example/n")
+
+    def test_lists_every_hoster(self):
+        entries = movie.parse_site("https://site.example/film/1")["entries"]
+        self.assertEqual([(e["lang"], e["host"], e["tag"], e["p"]) for e in entries], [("Deutsch", "VOE", "HD", "abc"), ("Deutsch", "Streamtape", "SD", "def"), ("English", "VOE", "HD", "ghi")])
+
+    def test_page_without_hosters_fails(self):
+        movie.fetch = lambda opener, url, referer=None, data=None, headers=None: (url, "<html></html>")
+        with self.assertRaises(movie.ResolveError):
+            movie.parse_site("https://site.example/film/1")

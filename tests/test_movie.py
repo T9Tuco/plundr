@@ -82,3 +82,27 @@ class DecodePayloadTest(unittest.TestCase):
     def test_junk_fragments_are_ignored(self):
         data = {"source": "https://cdn.example/y.m3u8"}
         self.assertEqual(movie.decode_payload(encode_payload(data, junk=True)), data)
+
+
+class ResolveTest(unittest.TestCase):
+    def setUp(self):
+        self.original = movie.fetch
+        self.pages = {}
+        movie.fetch = lambda opener, url, referer=None, data=None, headers=None: (url, self.pages[url])
+
+    def tearDown(self):
+        movie.fetch = self.original
+
+    def test_direct_payload(self):
+        self.pages["https://v.example/e/abc"] = player_page({"source": "https://cdn/x.m3u8", "title": "T"})
+        self.assertEqual(movie.resolve("https://v.example/e/abc")["source"], "https://cdn/x.m3u8")
+
+    def test_follows_meta_refresh(self):
+        self.pages["https://v.example/e/abc"] = '<meta http-equiv="refresh" content="0; url=https://w.example/e/abc">'
+        self.pages["https://w.example/e/abc"] = player_page({"source": "https://cdn/z.m3u8"})
+        self.assertEqual(movie.resolve("https://v.example/e/abc")["source"], "https://cdn/z.m3u8")
+
+    def test_follows_location_redirect(self):
+        self.pages["https://v.example/e/abc"] = '<script>window.location.href = "https://w.example/p";</script>'
+        self.pages["https://w.example/p"] = player_page({"source": "https://cdn/q.m3u8"})
+        self.assertEqual(movie.resolve("https://v.example/e/abc")["source"], "https://cdn/q.m3u8")

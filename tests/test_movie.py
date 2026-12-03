@@ -61,3 +61,14 @@ class ProgressLineTest(unittest.TestCase):
 
     def test_ignores_other_output(self):
         self.assertIsNone(movie.PRG.match("[download] Destination: x.mp4"))
+
+
+class SafeNameTest(unittest.TestCase):
+    def test_removes_path_characters(self):
+        self.assertEqual(movie.safe_name('a/b:c*d?"e<f>g|h'), "abcdefgh")
+
+    def test_keeps_year_and_parentheses(self):
+        self.assertEqual(movie.safe_name("Movie (2004)"), "Movie (2004)")
+
+    def test_empty_falls_back(self):
+        self.assertEqual(movie.safe_name("  "), "video")

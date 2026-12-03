@@ -72,3 +72,13 @@ class SafeNameTest(unittest.TestCase):
 
     def test_empty_falls_back(self):
         self.assertEqual(movie.safe_name("  "), "video")
+
+
+class DecodePayloadTest(unittest.TestCase):
+    def test_roundtrip(self):
+        data = {"source": "https://cdn.example/x.m3u8", "title": "Film.mp4"}
+        self.assertEqual(movie.decode_payload(encode_payload(data)), data)
+
+    def test_junk_fragments_are_ignored(self):
+        data = {"source": "https://cdn.example/y.m3u8"}
+        self.assertEqual(movie.decode_payload(encode_payload(data, junk=True)), data)

@@ -147,3 +147,17 @@ class ParseSiteTest(unittest.TestCase):
         movie.fetch = lambda opener, url, referer=None, data=None, headers=None: (url, "<html></html>")
         with self.assertRaises(movie.ResolveError):
             movie.parse_site("https://site.example/film/1")
+
+
+class TestSiteTest(unittest.TestCase):
+    def test_offers_two_hosters(self):
+        entries, data = movie.test_site()
+        self.assertEqual(len(entries), 2)
+
+    def test_uses_offline_source(self):
+        entries, data = movie.test_site()
+        self.assertEqual(data["source"], "test://clip")
+
+    def test_offers_two_audio_tracks(self):
+        entries, data = movie.test_site()
+        self.assertEqual([l["countryCode"] for l in data["audio_languages"]], ["de", "en"])

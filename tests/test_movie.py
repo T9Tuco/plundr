@@ -49,3 +49,15 @@ class HumanTest(unittest.TestCase):
 
     def test_terabytes(self):
         self.assertEqual(movie.human(5 * 1024 ** 4), "5.0 TB")
+
+
+class ProgressLineTest(unittest.TestCase):
+    def test_matches_download_progress(self):
+        m = movie.PRG.match("PRG  45.4%|1.48MiB/s|08:29|619000000")
+        self.assertEqual([g.strip() for g in m.groups()], ["45.4%", "1.48MiB/s", "08:29", "619000000"])
+
+    def test_matches_unknown_size(self):
+        self.assertIsNotNone(movie.PRG.match("PRG 1.0%|Unknown B/s|Unknown|NA"))
+
+    def test_ignores_other_output(self):
+        self.assertIsNone(movie.PRG.match("[download] Destination: x.mp4"))

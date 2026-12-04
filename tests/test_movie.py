@@ -161,3 +161,13 @@ class TestSiteTest(unittest.TestCase):
     def test_offers_two_audio_tracks(self):
         entries, data = movie.test_site()
         self.assertEqual([l["countryCode"] for l in data["audio_languages"]], ["de", "en"])
+
+
+@unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is not installed")
+class DryRunDownloadTest(unittest.TestCase):
+    def test_generates_clip_locally(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            movie.download({"source": "test://clip"}, "https://movie.test/", "Clip (2000)", "de", 1, tmp, test=True)
+            clip = Path(tmp) / "Clip (2000).mp4"
+            self.assertTrue(clip.exists())
+            self.assertGreater(clip.stat().st_size, 1000)

@@ -171,3 +171,7 @@ class DryRunDownloadTest(unittest.TestCase):
             clip = Path(tmp) / "Clip (2000).mp4"
             self.assertTrue(clip.exists())
             self.assertGreater(clip.stat().st_size, 1000)
+
+
+if __name__ == "__main__":
+    unittest.main()

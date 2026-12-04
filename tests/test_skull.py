@@ -26,3 +26,14 @@ class RenderTest(unittest.TestCase):
     def test_reveal_hides_lower_rows(self):
         lines = skull.render((200, 20, 20), False, reveal=3)
         self.assertTrue(all(line == " " * skull.W for line in lines[3:]))
+
+    def test_reveal_zero_is_blank(self):
+        self.assertTrue(all(line == " " * skull.W for line in skull.render((200, 20, 20), False, reveal=0)))
+
+    def test_open_jaw_keeps_height(self):
+        self.assertEqual(len(skull.grid(True)), skull.H + skull.OPEN)
+
+    def test_jaw_moves_down_when_open(self):
+        closed = sum(1 for row in skull.grid(False)[-2:] for p in row if p)
+        opened = sum(1 for row in skull.grid(True)[-2:] for p in row if p)
+        self.assertGreater(opened, closed)

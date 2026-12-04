@@ -37,3 +37,21 @@ class RenderTest(unittest.TestCase):
         closed = sum(1 for row in skull.grid(False)[-2:] for p in row if p)
         opened = sum(1 for row in skull.grid(True)[-2:] for p in row if p)
         self.assertGreater(opened, closed)
+
+
+class GridTest(unittest.TestCase):
+    def test_skull_pixels_are_not_covered_by_bones(self):
+        pix = skull._pix()
+        for y in range(skull.H):
+            for x in range(skull.OX + 4, skull.OX + skull.SW - 4):
+                if skull.OX + 8 <= x < skull.OX + 20 and 6 <= y <= 12:
+                    self.assertIsNotNone(pix[y][x])
+
+    def test_bones_reach_the_corners(self):
+        pix = skull._pix()
+        self.assertIsNotNone(pix[3][2])
+        self.assertIsNotNone(pix[23][2])
+
+    def test_mouth_is_dark_when_open(self):
+        grid = skull.grid(True)
+        self.assertEqual(grid[22][skull.OX + 10][2], "m")

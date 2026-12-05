@@ -67,3 +67,12 @@ class ColorTest(unittest.TestCase):
     def test_index_stays_in_palette(self):
         for rgb in ((236, 224, 196), (0, 0, 0), (255, 215, 0), (58, 18, 20)):
             self.assertTrue(16 <= skull._index(rgb) <= 255)
+
+
+class TitleTest(unittest.TestCase):
+    def test_every_row_has_full_width(self):
+        for line in skull.title_lines():
+            self.assertEqual(visible(line), skull.TW)
+
+    def test_row_count(self):
+        self.assertEqual(len(skull.title_lines()), skull.TH // 2)

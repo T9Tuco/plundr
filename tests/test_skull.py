@@ -76,3 +76,17 @@ class TitleTest(unittest.TestCase):
 
     def test_row_count(self):
         self.assertEqual(len(skull.title_lines()), skull.TH // 2)
+
+    def test_reveal_zero_is_blank(self):
+        self.assertTrue(all(line == " " * skull.TW for line in skull.title_lines(0)))
+
+    def test_shine_keeps_width(self):
+        for line in skull.title_lines(skull.TW, 20.0):
+            self.assertEqual(visible(line), skull.TW)
+
+    def test_all_letters_have_pixels(self):
+        pix = skull._title_pix()
+        for i in range(len(skull.NAME)):
+            x0 = i * (skull._LETTER_W + skull._GAP)
+            lit = sum(1 for y in range(skull.TH) for x in range(x0, x0 + skull._LETTER_W) if pix[y][x])
+            self.assertGreater(lit, 10)

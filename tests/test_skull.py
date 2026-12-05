@@ -90,3 +90,7 @@ class TitleTest(unittest.TestCase):
             x0 = i * (skull._LETTER_W + skull._GAP)
             lit = sum(1 for y in range(skull.TH) for x in range(x0, x0 + skull._LETTER_W) if pix[y][x])
             self.assertGreater(lit, 10)
+
+
+if __name__ == "__main__":
+    unittest.main()

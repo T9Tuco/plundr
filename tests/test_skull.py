@@ -55,3 +55,15 @@ class GridTest(unittest.TestCase):
     def test_mouth_is_dark_when_open(self):
         grid = skull.grid(True)
         self.assertEqual(grid[22][skull.OX + 10][2], "m")
+
+
+class ColorTest(unittest.TestCase):
+    def test_gray_ramp(self):
+        self.assertEqual(skull.rgb_of(232), (8, 8, 8))
+
+    def test_cube_corner(self):
+        self.assertEqual(skull.rgb_of(231), (255, 255, 255))
+
+    def test_index_stays_in_palette(self):
+        for rgb in ((236, 224, 196), (0, 0, 0), (255, 215, 0), (58, 18, 20)):
+            self.assertTrue(16 <= skull._index(rgb) <= 255)

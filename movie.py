@@ -77,8 +77,9 @@ def resolve(url, opener=None):
         m = re.search(r'<script type="application/json">\["([^"]+)"\]', page)
         if m:
             data = decode_payload(m.group(1))
-            if "source" not in data:
-                raise ResolveError("payload has no source")
+            source = data.get("source") if isinstance(data, dict) else None
+            if not isinstance(source, str) or not source.startswith(("http://", "https://")):
+                raise ResolveError("payload has no usable source")
             return data
         meta = re.search(r"http-equiv=[\"']refresh[\"'][^>]*url=['\"]?([^'\">]+)", page, re.I)
         nxt = meta.group(1) if meta else None
@@ -221,6 +222,16 @@ def copy_remote(out, name, host, test=False):
     return True
 
 
+def ytdlp_command(ytdlp, out, source, referer, lang):
+    fmt = f"bv*+ba[language={lang}]/bv*+ba/b" if lang else "bv*+ba/b"
+    template = "download:PRG %(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress.downloaded_bytes)s"
+    return [
+        ytdlp, "--newline", "--no-colors", "--no-part", "--force-overwrites", "--referer", referer,
+        "--progress-template", template,
+        "-f", fmt, "--merge-output-format", "mp4", "-o", str(out).replace("%", "%%"), "--", source,
+    ]
+
+
 def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=False):
     local = Path(local_dir)
     if local.is_relative_to(HDD_MOUNT) and not os.path.ismount(HDD_MOUNT):
@@ -237,12 +248,7 @@ def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=
             return
         return finish(out, name, mode, host, test, t0)
     ytdlp = shutil.which("yt-dlp") or str(Path(sys.executable).parent / "yt-dlp")
-    fmt = f"bv*+ba[language={lang}]/bv*+ba/b" if lang else "bv*+ba/b"
-    cmd = [
-        ytdlp, "--newline", "--no-colors", "--no-part", "--referer", referer,
-        "--progress-template", "download:PRG %(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress.downloaded_bytes)s",
-        "-f", fmt, "--merge-output-format", "mp4", "-o", str(out), data["source"],
-    ]
+    cmd = ytdlp_command(ytdlp, out, data["source"], referer, lang)
     log(f"audio: {lang or 'default'}  ->  {out}")
     log("starting yt-dlp (Ctrl+C to cancel)")
     t0 = time.time()

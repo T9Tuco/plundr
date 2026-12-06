@@ -130,6 +130,18 @@ class ResolveTest(unittest.TestCase):
         with self.assertRaises(movie.ResolveError):
             movie.resolve("https://v.example/e/abc")
 
+    def test_source_that_looks_like_an_option_is_rejected(self):
+        for source in ("--exec=touch /tmp/x", "-o/etc/passwd", "file:///etc/passwd"):
+            self.pages["https://v.example/e/abc"] = player_page({"source": source})
+            with self.assertRaises(movie.ResolveError):
+                movie.resolve("https://v.example/e/abc")
+
+    def test_source_of_the_wrong_type_is_rejected(self):
+        for source in (5, ["https://x"], None, {"a": 1}):
+            self.pages["https://v.example/e/abc"] = player_page({"source": source})
+            with self.assertRaises(movie.ResolveError):
+                movie.resolve("https://v.example/e/abc")
+
     def test_redirect_loop_gives_up(self):
         self.pages["https://v.example/e/abc"] = '<meta http-equiv="refresh" content="0; url=https://v.example/e/abc">'
         with self.assertRaises(movie.ResolveError):
@@ -160,6 +172,30 @@ class ParseSiteTest(unittest.TestCase):
         movie.fetch = lambda opener, url, referer=None, data=None, headers=None: (url, "<html></html>")
         with self.assertRaises(movie.ResolveError):
             movie.parse_site("https://site.example/film/1")
+
+
+class YtdlpCommandTest(unittest.TestCase):
+    def command(self, out="/tmp/x.mp4", source="https://cdn/x.m3u8", lang="de"):
+        return movie.ytdlp_command("yt-dlp", Path(out), source, "https://v/", lang)
+
+    def test_source_comes_last_after_a_separator(self):
+        cmd = self.command(source="https://cdn/x.m3u8")
+        self.assertEqual(cmd[-2:], ["--", "https://cdn/x.m3u8"])
+
+    def test_percent_in_the_name_is_not_expanded(self):
+        cmd = self.command(out="/tmp/100% Wolf (2020).mp4")
+        self.assertEqual(cmd[cmd.index("-o") + 1], "/tmp/100%% Wolf (2020).mp4")
+
+    def test_audio_language_is_preferred(self):
+        cmd = self.command(lang="de")
+        self.assertEqual(cmd[cmd.index("-f") + 1], "bv*+ba[language=de]/bv*+ba/b")
+
+    def test_default_audio_without_language(self):
+        cmd = self.command(lang=None)
+        self.assertEqual(cmd[cmd.index("-f") + 1], "bv*+ba/b")
+
+    def test_existing_files_are_overwritten(self):
+        self.assertIn("--force-overwrites", self.command())
 
 
 class TestSiteTest(unittest.TestCase):

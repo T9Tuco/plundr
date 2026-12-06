@@ -1,73 +1,119 @@
+<p align="center"><img src="assets/logo.png" alt="plundr" width="640"></p>
+
 # plundr
+you found a video you are allowed to keep. the site hides it behind four redirects, a token handshake and a player that wants you to click three things and close two popups. you want it in your Jellyfin library by dinner, not in a browser tab you will forget about until the next reboot.
 
-you found a video you are allowed to keep. the site hides it behind four redirects, a token handshake and a player that wants you to click things. you want it sitting in your Jellyfin library by dinner, not in a browser tab you forgot about.
+plundr does the redirect dance for you, pulls the stream down with yt-dlp and ships the file to the machine that runs your media server, while a skull with glowing eyes watches over it. it does not help, but it looks great and works over ssh.
 
-plundr does the redirect dance for you, pulls the stream down with yt-dlp and ships the file to the machine that runs your media server. a skull with glowing eyes supervises. it does not help, but it looks great.
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org)
+[![Status](https://img.shields.io/badge/status-homelab-lightgrey.svg)](#the-part-you-should-read-first)
 
 ## what it does
-
-* takes a VOE embed link or a movie page that lists hosters and lets you pick one
-* walks the redirects, reads the player payload and finds the real stream
-* lets you choose the audio track when the stream has several
-* downloads in the background through systemd, so closing the terminal does not kill the job
+* takes a VOE embed link or a movie page that lists hosters, and lets you pick one
+* walks the redirects, unscrambles the player payload and finds the real stream
+* offers the audio tracks when the stream has several
+* downloads in the background as its own systemd unit, so closing the terminal does not kill the job
 * copies the finished file to your Jellyfin folder over scp, keeps it local, or does both
-* shows running downloads live under the logo and keeps one log per job
-* has a dry run host that makes a tiny clip, so you can test everything without downloading a movie
+* shows running downloads live under the logo and keeps one log per job, readable from the menu
+* has a dry run host that makes a tiny clip, so you can test the whole chain without downloading a movie
+
+## the menus
+the logo stays on top and only the current step is shown. any key skips the intro.
+
+| key | does |
+|---|---|
+| arrows, j, k, tab | move |
+| enter | select |
+| 1 to 9 | jump to an entry and select it |
+| esc | one step back, on the main menu it leaves |
+| ctrl+c, ctrl+d | leave from anywhere |
+
+long lists scroll, a log opens in less, and resizing the window redraws the screen.
 
 ## how it works
+a movie page lists its hosters as rows of chips and every chip carries a token. plundr posts that token to the mint endpoint of the page, gets an embed link back and follows the redirects until the player page shows up. the player ships its config as a scrambled blob (rot13, base64, a character shift, a reversal, base64 again), which plundr unscrambles to find the stream address. anything that is not an http link is rejected before it gets near yt-dlp.
 
-a movie page lists its hosters as rows of chips and every chip carries a token. plundr posts that token to the mint endpoint of the page, gets an embed link back and follows the redirects until the player page shows up. the player ships its config as a scrambled blob (rot13, base64, a character shift, a reversal, base64 again) which plundr unscrambles to find the stream address.
+the stream goes to yt-dlp. progress comes from a custom progress template and lands in a log file. every download is its own transient unit started with systemd-run, so the menu stays free and one failing job cannot touch another. a job that fails exits with 1 and cleans up its partial files.
 
-the stream goes to yt-dlp. progress is parsed from a custom progress template and written to a log file. every download is its own transient systemd unit started with systemd-run, so the menu stays free and one failing job cannot touch another.
+the interface is plain ANSI escape codes on the alternate screen, no curses. the skull, the crossed bones and the lettering are rendered from small height maps lit from the upper left and drawn as half block characters, two pixels per cell. the eyes pulse, the jaw chatters now and then and a shine runs over the letters.
 
-the interface is plain ANSI escape codes on the alternate screen. the skull, the crossed bones and the lettering are rendered from small height maps with a light source in the upper left and drawn with half block characters, two pixels per cell.
+* `movie.py` link handling, download, copy, jobs, menus
+* `theme.py` screens, keys, animations, progress bar, spinner
+* `skull.py` the renderers for skull, bones and lettering
+* `tools/render_logo.py` regenerates `assets/logo.png`
 
 ## the part you should read first
-
 downloading from streaming sites can break their terms of service, and depending on the content and on where you live it can break copyright law. plundr is meant for videos you have the right to keep. what you point it at is your decision and your responsibility.
 
-it also works by imitating a browser against pages that were never meant to be scripted. those pages change without notice, so expect it to break every now and then. the unscrambling step in particular is a moving target.
+it also works by imitating a browser against pages that were never meant to be scripted. those pages change without notice, so expect it to break every now and then. the unscrambling step is the moving target.
 
-## run it
+it is young and written for one homelab. it runs as root because it uses systemd-run, it expects passwordless ssh to the media server, and the paths and the host are constants at the top of `movie.py`. there is no config file yet. the shebang points at `/root/voedl/.venv/bin/python`, so change it if your checkout lives somewhere else. no warranty.
 
-you need python 3.11 or newer, ffmpeg, yt-dlp, less and a terminal of at least 88 columns by 26 rows for the full logo. smaller terminals get a compact header and numbered menus, and say so. truecolor looks best, 256 colours works too.
+## install
+you need python 3.11 or newer, ffmpeg, yt-dlp, less and systemd. a terminal of at least 88 columns by 26 rows shows the full logo, smaller ones get a compact header and numbered menus and say so. truecolor looks best, 256 colours works too.
 
 ```
+git clone http://192.168.68.51:3000/tucot9/plundr.git /root/voedl
+cd /root/voedl
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ./install.sh
 plundr
 ```
 
-the shebang of movie.py points at the venv python, so adjust it if your checkout does not live in /root/voedl.
+`install.sh` links `plundr` and `movie` into `/usr/local/bin`.
 
-keys in the menus: arrows or j and k to move, enter to select, a digit from 1 to 9 to jump to an entry, esc to go back, esc or ctrl+c on the main menu to leave. long lists scroll. any key skips the intro animation. a log opens in less, so q closes it again.
+## use it
+choose new download, paste a link, pick a hoster, check the file name (add the year so Jellyfin finds it, like `Movie (2004)`), pick the audio track and the destination: the Jellyfin folder, local only, or both. then you are back in the menu and the download runs on its own. `plundr --resolve <link>` only prints the title and audio tracks of a link.
 
 ## dry run
-
-type movie.test instead of a link and plundr pretends to be a site: two hosters, two audio tracks and an eight second test clip made by ffmpeg. the clip goes to a test folder next to your library, never into it. use it to check the whole chain from the menu to the copy.
+type `movie.test` instead of a link and plundr pretends to be a site: two hosters, two audio tracks and an eight second clip made by ffmpeg. the clip goes to a test folder next to your library, never into it. use it to check the whole chain from the menu to the copy.
 
 ## configure
+the settings sit at the top of `movie.py`.
 
-the paths live at the top of movie.py.
+* `LOCAL_DIR` is where downloads land first
+* `HDD_MOUNT` is a mount point that has to be mounted before anything is written below it
+* `REMOTE_HOST` and `REMOTE_DIR` are the media server and its movie folder
+* `REMOTE_TEST_DIR` is the folder used by the dry run
+* `LOG_DIR` holds one log per job, named after its systemd unit
 
-* LOCAL_DIR is where downloads land first
-* HDD_MOUNT is a mount point that has to be mounted before anything is written below it
-* REMOTE_HOST is the machine that runs the media server
-* REMOTE_DIR is the movie folder on that machine
-* REMOTE_TEST_DIR is the folder used by the dry run
-* LOG_DIR holds one log per job
-
-set NO_COLOR=1 for plain text and MOVIE_NOANIM=1 to skip the animations. TERM=dumb gets plain text too. when the terminal is closed or killed, plundr puts it back the way it found it.
+`NO_COLOR=1` gives plain text, `MOVIE_NOANIM=1` skips the animations, `TERM=dumb` gets plain text too. when the terminal is closed or killed, plundr puts it back the way it found it.
 
 ## tests
-
 ```
 python3 -m unittest discover -s tests
 ```
+the tests cover decoding, redirects, page parsing, file names, the yt-dlp command, jobs, cleanup, keys, layout and the renderers. the dry run download test needs ffmpeg.
 
-the tests cover payload decoding, redirect handling, page parsing, the dry run download and the renderers.
+## the logo in plain text
+```
+        ______
+     .-"      "-.
+    /            \
+   |              |
+   |,  .-.  .-.  ,|      ____  _      _   _ _   _ ____  ____
+   | )(__/  \__)( |     |  _ \| |    | | | | \ | |  _ \|  _ \
+   |/     /\     \|     | |_) | |    | | | |  \| | | | | |_) |
+   (_     ^^     _)     |  __/| |___ | |_| | |\  | |_| |  _ <
+    \__|IIIIII|__/      |_|   |_____| \___/|_| \_|____/|_| \_\
+     | \IIIIII/ |
+     \          /
+      `--------`        ~ plunder the seven seas of streaming ~
+   .-.            .-.
+  ( o )\        /( o )
+   `-'  \      /  `-'
+         \    /
+          \  /
+          /  \
+   .-.   /    \   .-.
+  ( o )_/      \_( o )
+   `-'            `-'
+```
 
-## credits and license
+## credits
+the heavy lifting is done by [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.org). Jellyfin is the reason any of this exists.
 
-the heavy lifting is done by yt-dlp and ffmpeg. MIT, see LICENSE.
+## license
+MIT, see [LICENSE](LICENSE).

@@ -27,7 +27,8 @@ the logo stays on top and only the current step is shown. any key skips the intr
 | enter | select |
 | 1 to 9 | jump to an entry and select it |
 | esc | one step back, on the main menu it leaves |
-| ctrl+c, ctrl+d | leave from anywhere |
+| ctrl+c | back to the main menu, on the main menu it leaves |
+| ctrl+d | leave from anywhere |
 
 long lists scroll, a log opens in less, and resizing the window redraws the screen.
 

@@ -54,3 +54,13 @@ class ColourOutputTest(unittest.TestCase):
 
     def test_errors_are_highlighted(self):
         self.assertIn("\x1b[1;38;5;160m", theme.log_line("ERROR: boom"))
+
+    def test_done_is_highlighted(self):
+        self.assertIn("\x1b[1;38;5;220m", theme.log_line("DONE: x"))
+
+    def test_fit_keeps_short_text(self):
+        self.assertEqual(theme.fit("short"), "short")
+
+    def test_fit_shortens_long_text(self):
+        cols, _ = theme.size()
+        self.assertLessEqual(len(theme.fit("x" * 500)), cols)

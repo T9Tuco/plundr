@@ -73,6 +73,19 @@ class SafeNameTest(unittest.TestCase):
     def test_empty_falls_back(self):
         self.assertEqual(movie.safe_name("  "), "video")
 
+    def test_dot_names_cannot_leave_the_folder(self):
+        for name in ("..", ".", "  ..  ", "...", "./.."):
+            self.assertEqual(movie.safe_name(name), "video")
+
+    def test_control_characters_are_removed(self):
+        self.assertEqual(movie.safe_name("a\nb\tc\x1b[2Jd"), "abc[2Jd")
+
+    def test_long_names_are_shortened(self):
+        self.assertLessEqual(len(movie.safe_name("x" * 400).encode()), 200)
+
+    def test_long_umlaut_names_fit_the_file_system(self):
+        self.assertLess(len(movie.safe_name("ä" * 400).encode()), 255)
+
 
 class DecodePayloadTest(unittest.TestCase):
     def test_roundtrip(self):

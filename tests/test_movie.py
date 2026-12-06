@@ -222,6 +222,33 @@ class YtdlpCommandTest(unittest.TestCase):
         self.assertIn("--force-overwrites", self.command())
 
 
+class CleanInputTest(unittest.TestCase):
+    def test_arrow_keys_are_dropped(self):
+        self.assertEqual(movie.clean_input("/tmp/x\x1b[A\x1b[D"), "/tmp/x")
+
+    def test_ss3_sequences_are_dropped(self):
+        self.assertEqual(movie.clean_input("a\x1bOHb"), "ab")
+
+    def test_control_characters_are_dropped(self):
+        self.assertEqual(movie.clean_input("a\tb\x7fc"), "abc")
+
+    def test_plain_text_is_only_stripped(self):
+        self.assertEqual(movie.clean_input("  Film (2004)  "), "Film (2004)")
+
+
+class ValidFolderTest(unittest.TestCase):
+    def test_absolute_path_is_normalised(self):
+        self.assertEqual(movie.valid_folder("/mnt/a/../b/", "/x"), "/mnt/b")
+
+    def test_home_is_expanded(self):
+        self.assertTrue(movie.valid_folder("~/films", "/x").endswith("/films"))
+
+    def test_relative_path_is_rejected(self):
+        for text in ("films", "./films", "../x"):
+            with self.assertRaises(movie.ResolveError):
+                movie.valid_folder(text, "/x")
+
+
 class ClassifyLinkTest(unittest.TestCase):
     def test_test_host_with_and_without_scheme(self):
         for url in ("movie.test", "http://movie.test", "https://movie.test/film/1"):

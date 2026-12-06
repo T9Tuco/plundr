@@ -19,6 +19,11 @@ from pathlib import Path
 
 import theme
 
+try:
+    import readline
+except ImportError:
+    pass
+
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 LOCAL_DIR = "/mnt/pve/hdd-storage/media/downloads"
 HDD_MOUNT = "/mnt/pve/hdd-storage"
@@ -148,6 +153,17 @@ def human(n):
     return f"{n:.1f} TB"
 
 
+def clean_input(text):
+    return re.sub(r"\x1b(\[[0-9;?]*[A-Za-z~]|O[A-Za-z]|.)|[\x00-\x1f\x7f]", "", text).strip()
+
+
+def valid_folder(text, current):
+    folder = os.path.expanduser(text)
+    if not os.path.isabs(folder):
+        raise ResolveError("the folder must be an absolute path")
+    return os.path.normpath(folder)
+
+
 def ask(prompt, default="", note=""):
     suffix = f" [{default}]" if default else ""
     if theme.enabled:
@@ -155,11 +171,11 @@ def ask(prompt, default="", note=""):
         if note:
             theme.info([note])
         try:
-            text = input("  › ").strip()
+            text = clean_input(input("  › "))
         finally:
             theme._row += 1
         return text or default
-    text = input(f"{prompt}{suffix}: ").strip()
+    text = clean_input(input(f"{prompt}{suffix}: "))
     return text or default
 
 
@@ -397,12 +413,13 @@ def new_download(local_dir, host):
     mode = choose("Where should it go?", [f"{'Test folder' if test else 'Jellyfin movies folder'} ({host})", f"Local only ({local_dir})", "Both"])
     job = {"data": {"source": data["source"]}, "referer": referer, "name": name, "lang": lang, "mode": mode, "local_dir": str(Path(local_dir).resolve()), "host": host, "test": test}
     logfile = start_background(job)
-    if logfile:
-        theme.screen("New download")
-        theme.success("Plundering started", [name, f"log: {logfile.name}", "the crew keeps going if you close this shell"])
-        if not theme.enabled:
-            log("running in the background, you can close this shell")
-            log(f"watch it with: tail -f {logfile}")
+    if not logfile:
+        raise ResolveError("could not start the background job")
+    theme.screen("New download")
+    theme.success("Plundering started", [name, f"log: {logfile.name}", "the crew keeps going if you close this shell"])
+    if not theme.enabled:
+        log("running in the background, you can close this shell")
+        log(f"watch it with: tail -f {logfile}")
 
 
 def mtime(f):
@@ -549,7 +566,7 @@ def main():
                 view_logs()
             elif pick == 2:
                 theme.screen("Local folder")
-                local_dir = ask("Local folder", local_dir)
+                local_dir = valid_folder(ask("Local folder", local_dir), local_dir)
             else:
                 return
         except EOFError:

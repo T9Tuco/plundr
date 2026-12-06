@@ -220,33 +220,60 @@ def option(i, text):
     print(f"  {c(RED, str(i) + ')', True)} {text}")
 
 
-def _option_line(i, label, selected):
+def _option_line(i, label, selected, width=1):
+    number = str(i + 1).rjust(width)
     if selected:
-        return f"  {c(GOLD, '▸', True)} {c(RED, str(i + 1), True)}  {c(GOLD, fit(label, 12), True)}"
-    return f"    {c(GREY, str(i + 1))}  {c(BONE, fit(label, 12))}"
+        return f"  {c(GOLD, '▸', True)} {c(RED, number, True)}  {c(GOLD, fit(label, 12 + width), True)}"
+    return f"    {c(GREY, number)}  {c(BONE, fit(label, 12 + width))}"
 
 
-def pick(heading, options, default=0):
+KEY_PATTERN = re.compile(rb"\x1b[\[O][0-9;]*[A-Za-z~]|\x1b|[\x00-\x7f]|[\x80-\xff]+")
+
+
+def keys_of(data):
+    keys = []
+    for token in KEY_PATTERN.findall(data):
+        if token in (b"\x1b[A", b"\x1bOA", b"k"):
+            keys.append("up")
+        elif token in (b"\x1b[B", b"\x1bOB", b"j", b"\t"):
+            keys.append("down")
+        elif token in (b"\r", b"\n"):
+            keys.append("enter")
+        elif token in (b"\x1b", b"q"):
+            keys.append("esc")
+        elif token == b"\x03":
+            keys.append("ctrl-c")
+        elif token == b"\x04":
+            keys.append("ctrl-d")
+        elif len(token) == 1 and token.isdigit():
+            keys.append(token.decode())
+        else:
+            keys.append("other")
+    return keys
+
+
+def pick(heading, options, default=0, hint="Esc back"):
     global _row
     fd = sys.stdin.fileno()
     saved = termios.tcgetattr(fd)
     top = _row
     idx = max(0, min(default, len(options) - 1))
+    number_width = len(str(len(options)))
     sys.stdout.write(f"\x1b[{top};1H\x1b[?25l{c(GOLD, heading, True)}\x1b[K")
     result = None
     try:
         tty.setcbreak(fd)
         for i, label in enumerate(options):
-            sys.stdout.write(f"\x1b[{top + 1 + i};1H{_option_line(i, label, i == idx)}\x1b[K")
+            sys.stdout.write(f"\x1b[{top + 1 + i};1H{_option_line(i, label, i == idx, number_width)}\x1b[K")
             sys.stdout.flush()
             time.sleep(0.025)
         hint_row = top + len(options) + 2
-        sys.stdout.write(f"\x1b[{hint_row};1H{c(GREY, '  ↑ ↓ move   Enter select   Esc back')}\x1b[K")
+        sys.stdout.write(f"\x1b[{hint_row};1H{c(GREY, f'  ↑ ↓ move   Enter select   {hint}')}\x1b[K")
         sys.stdout.flush()
 
         def repaint():
             for i, label in enumerate(options):
-                sys.stdout.write(f"\x1b[{top + 1 + i};1H{_option_line(i, label, i == idx)}\x1b[K")
+                sys.stdout.write(f"\x1b[{top + 1 + i};1H{_option_line(i, label, i == idx, number_width)}\x1b[K")
             sys.stdout.flush()
 
         tick = 0
@@ -262,7 +289,7 @@ def pick(heading, options, default=0):
                     shine += 3.0
                     if shine > skull.TW + 3:
                         shine = None
-                        draw_logo(only=TITLE_ROWS)
+                        draw_logo(only=TITLE_ROWS, eye=EYE_PULSE[tick % len(EYE_PULSE)])
                 else:
                     draw_logo(only=EYE_ROWS, eye=EYE_PULSE[tick % len(EYE_PULSE)])
                 if tick % 20 == 0:
@@ -275,30 +302,35 @@ def pick(heading, options, default=0):
                         time.sleep(0.09)
                 continue
             data = os.read(fd, 32)
-            if data in (b"\x1b[A", b"\x1bOA", b"k"):
-                idx = (idx - 1) % len(options)
-                repaint()
-            elif data in (b"\x1b[B", b"\x1bOB", b"j", b"\t"):
-                idx = (idx + 1) % len(options)
-                repaint()
-            elif data in (b"\r", b"\n"):
-                result = idx
-                break
-            elif data in (b"\x1b", b"q"):
-                result = None
-                break
-            elif data == b"\x03":
-                raise KeyboardInterrupt
-            elif data == b"\x04":
-                raise EOFError
-            elif len(data) == 1 and data.isdigit() and 1 <= int(data) <= min(9, len(options)):
-                idx = int(data) - 1
-                repaint()
-                result = idx
-                break
+            if data == b"\x1b" and _select.select([fd], [], [], 0.03)[0]:
+                data += os.read(fd, 32)
+            for key in keys_of(data):
+                if key == "up":
+                    idx = (idx - 1) % len(options)
+                    repaint()
+                elif key == "down":
+                    idx = (idx + 1) % len(options)
+                    repaint()
+                elif key == "enter":
+                    result = idx
+                    break
+                elif key == "esc":
+                    break
+                elif key == "ctrl-c":
+                    raise KeyboardInterrupt
+                elif key == "ctrl-d":
+                    raise EOFError
+                elif key.isdigit() and 1 <= int(key) <= min(9, len(options)):
+                    idx = int(key) - 1
+                    repaint()
+                    result = idx
+                    break
+            else:
+                continue
+            break
         if result is not None:
             for _ in range(2):
-                sys.stdout.write(f"\x1b[{top + 1 + idx};1H{c(BONE, '  ▸ ' + str(idx + 1) + '  ' + fit(options[idx], 12), True)}\x1b[K")
+                sys.stdout.write(f"\x1b[{top + 1 + idx};1H{c(BONE, '  ▸ ' + str(idx + 1).rjust(number_width) + '  ' + fit(options[idx], 12 + number_width), True)}\x1b[K")
                 sys.stdout.flush()
                 time.sleep(0.05)
                 repaint()

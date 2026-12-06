@@ -66,6 +66,56 @@ class ColourOutputTest(unittest.TestCase):
         self.assertLessEqual(len(theme.fit("x" * 500)), cols)
 
 
+class KeysTest(unittest.TestCase):
+    def test_arrow_keys(self):
+        self.assertEqual(theme.keys_of(b"\x1b[A"), ["up"])
+        self.assertEqual(theme.keys_of(b"\x1b[B"), ["down"])
+        self.assertEqual(theme.keys_of(b"\x1bOA\x1bOB"), ["up", "down"])
+
+    def test_vim_keys_and_tab(self):
+        self.assertEqual(theme.keys_of(b"kjk\t"), ["up", "down", "up", "down"])
+
+    def test_repeated_keys_arrive_in_one_chunk(self):
+        self.assertEqual(theme.keys_of(b"\x1b[B\x1b[B\x1b[B"), ["down", "down", "down"])
+        self.assertEqual(theme.keys_of(b"jj"), ["down", "down"])
+
+    def test_enter_and_escape(self):
+        self.assertEqual(theme.keys_of(b"\r"), ["enter"])
+        self.assertEqual(theme.keys_of(b"\n"), ["enter"])
+        self.assertEqual(theme.keys_of(b"\x1b"), ["esc"])
+        self.assertEqual(theme.keys_of(b"q"), ["esc"])
+
+    def test_control_keys(self):
+        self.assertEqual(theme.keys_of(b"\x03\x04"), ["ctrl-c", "ctrl-d"])
+
+    def test_digits(self):
+        self.assertEqual(theme.keys_of(b"12"), ["1", "2"])
+
+    def test_unknown_input_is_ignored_but_counted(self):
+        self.assertEqual(theme.keys_of("é".encode()), ["other"])
+        self.assertEqual(theme.keys_of(b"\x1b[C"), ["other"])
+        self.assertEqual(theme.keys_of(b"\x1b[1;5D"), ["other"])
+
+    def test_escape_followed_by_an_arrow_is_two_keys(self):
+        self.assertEqual(theme.keys_of(b"\x1b\x1b[A"), ["esc", "up"])
+
+
+class OptionLineTest(unittest.TestCase):
+    def setUp(self):
+        self.enabled = theme.enabled
+        theme.enabled = False
+
+    def tearDown(self):
+        theme.enabled = self.enabled
+
+    def test_numbers_are_right_aligned(self):
+        self.assertEqual(theme._option_line(8, "x", False, 2), "     9  x")
+        self.assertEqual(theme._option_line(9, "x", False, 2), "    10  x")
+
+    def test_selected_line_has_a_marker(self):
+        self.assertTrue(theme._option_line(0, "x", True).lstrip().startswith("▸"))
+
+
 class LayoutTest(unittest.TestCase):
     def test_rows_do_not_overlap(self):
         self.assertLess(theme.LOGO_TOP + theme.LOGO_H - 1, theme.STATUS_ROW)

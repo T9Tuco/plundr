@@ -179,9 +179,9 @@ def ask(prompt, default="", note=""):
     return text or default
 
 
-def choose(title, options, default=None):
+def choose(title, options, default=None, esc="back"):
     if theme.interactive():
-        idx = theme.pick(title, options, (default or 1) - 1)
+        idx = theme.pick(title, options, (default or 1) - 1, f"Esc {esc}")
         if idx is None:
             raise GoBack
         return idx
@@ -559,7 +559,10 @@ def main():
     while True:
         try:
             theme.screen("Main menu")
-            pick = choose("What would you like to do?", ["New download", "Logs", "Change local folder", "Quit"])
+            try:
+                pick = choose("What would you like to do?", ["New download", "Logs", "Change local folder", "Quit"], esc="quit")
+            except (GoBack, KeyboardInterrupt):
+                return
             if pick == 0:
                 new_download(local_dir, host)
             elif pick == 1:

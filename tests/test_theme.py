@@ -214,6 +214,45 @@ class OptionLineTest(unittest.TestCase):
         self.assertTrue(theme._option_line(0, "x", True).lstrip().startswith("▸"))
 
 
+class InteractiveTest(unittest.TestCase):
+    def setUp(self):
+        self.size = theme.size
+        self.animated = theme.animated
+        self.stdin = sys.stdin
+        theme.animated = True
+
+        class Tty:
+            def isatty(self):
+                return True
+
+        sys.stdin = Tty()
+
+    def tearDown(self):
+        theme.size = self.size
+        theme.animated = self.animated
+        sys.stdin = self.stdin
+
+    def check(self, cols, rows):
+        theme.size = lambda: (cols, rows)
+        return theme.interactive()
+
+    def test_minimum_size_is_enough(self):
+        self.assertTrue(self.check(theme.MIN_COLS, theme.MIN_ROWS))
+
+    def test_one_column_less_is_too_small(self):
+        self.assertFalse(self.check(theme.MIN_COLS - 1, theme.MIN_ROWS))
+
+    def test_one_row_less_is_too_small(self):
+        self.assertFalse(self.check(theme.MIN_COLS, theme.MIN_ROWS - 1))
+
+    def test_disabled_animation_means_not_interactive(self):
+        theme.animated = False
+        self.assertFalse(self.check(200, 60))
+
+    def test_logo_fits_into_the_minimum_width(self):
+        self.assertLessEqual(theme.SKULL_PAD + theme.skull.TW, theme.MIN_COLS)
+
+
 class LayoutTest(unittest.TestCase):
     def test_rows_do_not_overlap(self):
         self.assertLess(theme.LOGO_TOP + theme.LOGO_H - 1, theme.STATUS_ROW)

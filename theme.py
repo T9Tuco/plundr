@@ -36,6 +36,8 @@ CONTENT_ROW = 17
 EYE_ROWS = (3, 4, 5, 6, 7)
 TITLE_ROWS = (2, 3, 4, 5, 6, 7, 8)
 SKULL_PAD = 2 + skull.W + 2
+MIN_COLS = 88
+MIN_ROWS = 26
 
 status_provider = None
 
@@ -59,7 +61,7 @@ def size():
 
 def interactive():
     cols, rows = size()
-    return animated and sys.stdin.isatty() and rows >= 26 and cols >= 88
+    return animated and sys.stdin.isatty() and rows >= MIN_ROWS and cols >= MIN_COLS
 
 
 def fit(text, margin=4):
@@ -218,8 +220,12 @@ def screen(section=""):
     elif enabled:
         sys.stdout.write("\x1b[H\x1b[2J")
         print(c(GOLD, "  ☠  P L U N D R", True) + (c(GREY, "  ›  ") + c(BONE, section, True) if section else ""))
+        _row = 2
+        if animated and sys.stdin.isatty():
+            print(c(GREY, f"  compact mode, the full logo needs {MIN_COLS}x{MIN_ROWS}"))
+            _row += 1
         print()
-        _row = 3
+        _row += 1
     else:
         print()
 

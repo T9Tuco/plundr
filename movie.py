@@ -6,6 +6,7 @@ import http.cookiejar
 import json
 import os
 import re
+import secrets
 import shlex
 import shutil
 import subprocess
@@ -180,7 +181,7 @@ def choose(title, options, default=None):
 def start_background(job):
     logs = Path(LOG_DIR)
     logs.mkdir(parents=True, exist_ok=True)
-    unit = f"movie-{time.strftime('%Y%m%d-%H%M%S')}"
+    unit = f"movie-{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(2)}"
     spec = logs / f"{unit}.json"
     spec.write_text(json.dumps(job))
     logfile = logs / f"{unit}.log"
@@ -191,6 +192,7 @@ def start_background(job):
         sys.executable, str(Path(__file__).resolve()), "--job", str(spec),
     ]
     if run_cmd(cmd) != 0:
+        spec.unlink(missing_ok=True)
         log("ERROR: could not start the background job")
         return None
     return logfile

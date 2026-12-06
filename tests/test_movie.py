@@ -212,6 +212,50 @@ class TestSiteTest(unittest.TestCase):
         self.assertEqual([l["countryCode"] for l in data["audio_languages"]], ["de", "en"])
 
 
+class StartBackgroundTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.log_dir = movie.LOG_DIR
+        self.run_cmd = movie.run_cmd
+        movie.LOG_DIR = self.tmp.name
+        self.commands = []
+        self.result = 0
+
+        def fake(cmd):
+            self.commands.append(cmd)
+            return self.result
+
+        movie.run_cmd = fake
+
+    def tearDown(self):
+        movie.LOG_DIR = self.log_dir
+        movie.run_cmd = self.run_cmd
+        self.tmp.cleanup()
+
+    def unit(self, index):
+        return next(a for a in self.commands[index] if a.startswith("--unit=")).split("=", 1)[1]
+
+    def test_jobs_started_in_the_same_second_get_different_units(self):
+        movie.start_background({"name": "a"})
+        movie.start_background({"name": "b"})
+        self.assertNotEqual(self.unit(0), self.unit(1))
+
+    def test_each_job_keeps_its_own_spec(self):
+        movie.start_background({"name": "a"})
+        movie.start_background({"name": "b"})
+        specs = sorted(Path(self.tmp.name).glob("movie-*.json"))
+        self.assertEqual(sorted(json.loads(p.read_text())["name"] for p in specs), ["a", "b"])
+
+    def test_returns_the_log_file(self):
+        log = movie.start_background({"name": "a"})
+        self.assertEqual(log.name, self.unit(0) + ".log")
+
+    def test_failed_start_removes_the_spec(self):
+        self.result = 1
+        self.assertIsNone(movie.start_background({"name": "a"}))
+        self.assertEqual(list(Path(self.tmp.name).glob("*.json")), [])
+
+
 @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is not installed")
 class DryRunDownloadTest(unittest.TestCase):
     def test_generates_clip_locally(self):

@@ -31,12 +31,19 @@ def rgb_of(code):
     return (200, 0, 0)
 
 
+DARK_REDS = [16, 52, 88, 124]
 BONE_RAMP = [16, 58, 94, 101, 144, 180, 187, 223, 230, 231] + list(range(232, 256))
 
 
 def _index(rgb):
     best, best_d = 16, 1e9
-    pool = BONE_RAMP if max(rgb) - min(rgb) < 70 and max(rgb) > 30 else range(16, 256)
+    r, g, b = rgb
+    if max(rgb) > 30 and (max(rgb) - min(rgb)) / max(rgb) < 0.35:
+        pool = BONE_RAMP
+    elif 50 <= r <= 140 and r > g * 1.8 and r > b * 1.8:
+        pool = DARK_REDS
+    else:
+        pool = range(16, 256)
     for i in pool:
         cand = rgb_of(i)
         d = sum((a - b) ** 2 for a, b in zip(rgb, cand))
@@ -408,7 +415,7 @@ def title_lines(reveal=TW, shine=None):
                     cells.append(None)
                     continue
                 rgb = p[0]
-                if shine is not None and p[2] == "t":
+                if shine is not None and shine == shine and p[2] == "t":
                     k = math.exp(-(((x - shine) / 2.4) ** 2))
                     rgb = tuple(min(255, int(c + (255 - c) * 0.75 * k)) for c in rgb)
                 cells.append(rgb)

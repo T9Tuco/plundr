@@ -1,4 +1,5 @@
 import atexit
+import math
 import os
 import re
 import select as _select
@@ -12,7 +13,7 @@ import tty
 
 import skull
 
-enabled = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+enabled = sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM", "") not in ("", "dumb")
 animated = enabled and not os.environ.get("MOVIE_NOANIM")
 
 GOLD = 220
@@ -63,10 +64,24 @@ def interactive():
 
 def fit(text, margin=4):
     cols, _ = size()
-    plain = ANSI.sub("", text)
-    if len(plain) <= cols - margin:
+    limit = cols - margin
+    if len(ANSI.sub("", text)) <= limit:
         return text
-    return plain[: cols - margin - 1] + "…"
+    reset = "\x1b[0m" if "\x1b" in text else ""
+    out = []
+    visible = 0
+    pos = 0
+    for m in ANSI.finditer(text):
+        chunk = text[pos:m.start()]
+        take = max(0, min(len(chunk), limit - 1 - visible))
+        out.append(chunk[:take])
+        visible += take
+        if take < len(chunk):
+            return "".join(out) + "…" + reset
+        out.append(m.group(0))
+        pos = m.end()
+    out.append(text[pos:][: max(0, limit - 1 - visible)])
+    return "".join(out) + "…" + reset
 
 
 def enter_app():
@@ -76,6 +91,12 @@ def enter_app():
         sys.stdout.write("\x1b[?1049h\x1b[2J\x1b[H")
         sys.stdout.flush()
         atexit.register(leave_app)
+        for sig in (signal.SIGTERM, signal.SIGHUP):
+            signal.signal(sig, _terminate)
+
+
+def _terminate(signum, frame):
+    raise SystemExit(128 + signum)
 
 
 def leave_app():
@@ -143,28 +164,44 @@ def _paint_status(tick):
     sys.stdout.flush()
 
 
+class _SkipBanner(Exception):
+    pass
+
+
 def banner():
     if not interactive():
         return
+    fd = sys.stdin.fileno()
+    saved = termios.tcgetattr(fd)
     sys.stdout.write("\x1b[?25l\x1b[2J")
+
+    def wait(seconds):
+        if _select.select([fd], [], [], seconds)[0]:
+            os.read(fd, 4096)
+            raise _SkipBanner
+
     try:
+        tty.setcbreak(fd)
         width = skull.TW
         for r in range(0, skull.ROWS + 1):
             draw_logo(0, DARKRED, False, 0, reveal=r)
-            time.sleep(0.045)
+            wait(0.045)
         for cols in range(0, width + 1, 4):
             draw_logo(cols, DARKRED, False, 0)
-            time.sleep(0.04)
+            wait(0.04)
         draw_logo(width, DARKRED, False, 0)
         for eye, jaw in ((RED, True), (GOLD, False), (RED, True), (GOLD, False), (RED, True), (RED, False)):
             draw_logo(width, eye, jaw, 0)
-            time.sleep(0.13)
+            wait(0.13)
         for n in range(0, len(TAGLINE) + 1, 2):
             draw_logo(width, RED, False, n, only=(10,))
-            time.sleep(0.015)
+            wait(0.015)
         draw_logo(width, RED, False)
-        time.sleep(0.25)
+        wait(0.25)
+    except _SkipBanner:
+        draw_logo(skull.TW, RED, False)
     finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, saved)
         sys.stdout.write("\x1b[?25h")
         sys.stdout.flush()
 
@@ -189,8 +226,10 @@ def screen(section=""):
 
 def out(text=""):
     global _row
-    print(fit(text, 2) if enabled else text)
-    _row += 1
+    lines = text.splitlines() or [""]
+    for line in lines:
+        print(fit(line, 2) if enabled else line)
+    _row = min(_row + len(lines), size()[1])
 
 
 def info(lines):
@@ -213,7 +252,7 @@ def title(text):
 
 
 def option(i, text):
-    print(f"  {c(RED, str(i) + ')', True)} {text}")
+    print(f"  {c(RED, str(i) + ')', True)} {fit(text, 6)}")
 
 
 def _option_line(i, label, selected, width=1):
@@ -425,9 +464,10 @@ def log_line(line):
 
 def progress_bar(pct, size_text, speed, eta):
     try:
-        p = max(0.0, min(100.0, float(pct.rstrip("%"))))
+        raw = float(pct.rstrip("%"))
     except ValueError:
-        p = 0.0
+        raw = 0.0
+    p = max(0.0, min(100.0, raw)) if math.isfinite(raw) else 0.0
     width = 30
     fill = int(width * p / 100)
     if not enabled:

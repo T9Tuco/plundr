@@ -549,7 +549,7 @@ def main():
     if not shutil.which("ffmpeg"):
         log("WARNING: ffmpeg is missing")
     theme.status_provider = running_jobs_text
-    if theme.interactive():
+    if theme.enabled:
         theme.enter_app()
     try:
         theme.banner()

@@ -69,6 +69,20 @@ class ColorTest(unittest.TestCase):
             self.assertTrue(16 <= skull._index(rgb) <= 255)
 
 
+class PaletteTest(unittest.TestCase):
+    def test_shadow_keeps_its_red_tint_in_256_colours(self):
+        r, g, b = skull.rgb_of(skull._index(skull._SHADOW))
+        self.assertGreater(r, g * 2)
+
+    def test_bone_stays_warm_and_light(self):
+        r, g, b = skull.rgb_of(skull._index(skull.BONE))
+        self.assertGreater(r, 180)
+
+    def test_eye_red_is_not_turned_grey(self):
+        r, g, b = skull.rgb_of(skull._index((200, 20, 20)))
+        self.assertGreater(r - max(g, b), 100)
+
+
 class TitleTest(unittest.TestCase):
     def test_every_row_has_full_width(self):
         for line in skull.title_lines():
@@ -82,6 +96,10 @@ class TitleTest(unittest.TestCase):
 
     def test_shine_keeps_width(self):
         for line in skull.title_lines(skull.TW, 20.0):
+            self.assertEqual(visible(line), skull.TW)
+
+    def test_nan_shine_does_not_raise(self):
+        for line in skull.title_lines(skull.TW, float("nan")):
             self.assertEqual(visible(line), skull.TW)
 
     def test_all_letters_have_pixels(self):

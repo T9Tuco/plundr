@@ -66,6 +66,79 @@ class ColourOutputTest(unittest.TestCase):
         self.assertLessEqual(len(theme.fit("x" * 500)), cols)
 
 
+class FitTest(unittest.TestCase):
+    def setUp(self):
+        self.size = theme.size
+        theme.size = lambda: (40, 24)
+
+    def tearDown(self):
+        theme.size = self.size
+
+    def visible(self, text):
+        return len(theme.ANSI.sub("", text))
+
+    def test_coloured_text_keeps_its_colour_when_cut(self):
+        text = "\x1b[38;5;220m" + "x" * 100 + "\x1b[0m"
+        cut = theme.fit(text, 4)
+        self.assertTrue(cut.startswith("\x1b[38;5;220m"))
+        self.assertTrue(cut.endswith("…\x1b[0m"))
+        self.assertEqual(self.visible(cut), 36)
+
+    def test_escape_sequences_are_never_split(self):
+        text = "ab" + "\x1b[1;38;5;160m" + "c" * 100
+        cut = theme.fit(text, 4)
+        self.assertEqual(theme.ANSI.sub("", cut), "ab" + "c" * 33 + "…")
+
+    def test_text_that_fits_is_unchanged(self):
+        self.assertEqual(theme.fit("\x1b[31mshort\x1b[0m"), "\x1b[31mshort\x1b[0m")
+
+
+class OutTest(unittest.TestCase):
+    def setUp(self):
+        self.enabled = theme.enabled
+        self.size = theme.size
+        theme.enabled = False
+        theme.size = lambda: (80, 24)
+        theme._row = 5
+
+    def tearDown(self):
+        theme.enabled = self.enabled
+        theme.size = self.size
+
+    def run_out(self, text):
+        import contextlib
+        import io
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            theme.out(text)
+
+    def test_one_line_moves_one_row(self):
+        self.run_out("a")
+        self.assertEqual(theme._row, 6)
+
+    def test_multiline_text_counts_every_line(self):
+        self.run_out("a\nb\nc")
+        self.assertEqual(theme._row, 8)
+
+    def test_row_never_leaves_the_screen(self):
+        theme._row = 23
+        self.run_out("a\nb\nc\nd")
+        self.assertEqual(theme._row, 24)
+
+
+class ProgressEdgeTest(unittest.TestCase):
+    def setUp(self):
+        self.enabled = theme.enabled
+        theme.enabled = False
+
+    def tearDown(self):
+        theme.enabled = self.enabled
+
+    def test_nan_and_inf_show_an_empty_bar(self):
+        for pct in ("nan%", "inf%", "-inf%"):
+            self.assertTrue(theme.progress_bar(pct, "?", "?", "?").startswith("[" + "-" * 30 + "]"), pct)
+
+
 class KeysTest(unittest.TestCase):
     def test_arrow_keys(self):
         self.assertEqual(theme.keys_of(b"\x1b[A"), ["up"])

@@ -100,6 +100,31 @@ class KeysTest(unittest.TestCase):
         self.assertEqual(theme.keys_of(b"\x1b\x1b[A"), ["esc", "up"])
 
 
+class VisibleOptionsTest(unittest.TestCase):
+    def setUp(self):
+        self.size = theme.size
+
+    def tearDown(self):
+        theme.size = self.size
+
+    def test_short_lists_show_everything(self):
+        theme.size = lambda: (100, 32)
+        self.assertEqual(theme.visible_options(4, 17), 4)
+
+    def test_long_lists_are_limited_to_the_window(self):
+        theme.size = lambda: (88, 26)
+        self.assertEqual(theme.visible_options(13, 17), 6)
+
+    def test_hint_and_heading_always_fit(self):
+        theme.size = lambda: (88, 26)
+        top = 17
+        self.assertLessEqual(top + theme.visible_options(50, top) + 2, 26)
+
+    def test_never_less_than_one_option(self):
+        theme.size = lambda: (88, 26)
+        self.assertEqual(theme.visible_options(5, 30), 1)
+
+
 class OptionLineTest(unittest.TestCase):
     def setUp(self):
         self.enabled = theme.enabled

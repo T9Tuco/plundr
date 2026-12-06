@@ -453,14 +453,15 @@ def log_label(f):
     return f"{unit}  {when}  {human(st.st_size):>9}  {state:<7}  {last}"
 
 
-def show_log(f, count=40):
-    theme.screen("Log")
+def open_log(f):
+    if sys.stdout.isatty() and shutil.which("less"):
+        subprocess.run(["less", "-R", "+G", str(f)])
+        return
     lines = f.read_text(errors="replace").splitlines()
-    if theme.interactive():
-        count = min(count, theme.body_height())
-    theme.out(theme.c(theme.GOLD, f.name, True) + theme.c(theme.GREY, f"   last {min(count, len(lines))} of {len(lines)} lines"))
+    theme.screen("Log")
+    theme.out(theme.c(theme.GOLD, f.name, True) + theme.c(theme.GREY, f"   last {min(40, len(lines))} of {len(lines)} lines"))
     theme.out()
-    for line in lines[-count:]:
+    for line in lines[-40:]:
         theme.out("  " + theme.log_line(ANSI.sub("", line.split("\r")[-1])))
     theme.out()
 
@@ -482,7 +483,7 @@ def view_logs():
             theme.info(["no logs yet"])
             theme.pause()
             return
-        shown = files[:12]
+        shown = files[:30]
         try:
             idx = choose("Select a log (newest first)", [log_label(f) for f in shown] + ["Back"])
         except GoBack:
@@ -490,21 +491,19 @@ def view_logs():
         if idx == len(shown):
             return
         f = shown[idx]
-        count = 40
         while True:
-            show_log(f, count)
+            theme.screen("Log")
+            theme.info([f.name])
             try:
-                act = choose("Actions", ["Refresh", "Follow live", "Show more lines", "Back to the log list", "Back to the menu"])
+                act = choose("What now?", ["Open the log", "Follow live", "Back to the log list"])
             except GoBack:
                 break
-            if act == 1:
+            if act == 0:
+                open_log(f)
+            elif act == 1:
                 follow_log(f)
-            elif act == 2:
-                count = 200
-            elif act == 3:
+            else:
                 break
-            elif act == 4:
-                return
 
 
 def running_jobs_text():
@@ -575,7 +574,7 @@ def main():
         except EOFError:
             print()
             return
-        except GoBack:
+        except (GoBack, theme.Resized):
             pass
         except KeyboardInterrupt:
             if not theme.enabled:

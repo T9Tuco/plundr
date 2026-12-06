@@ -3,6 +3,7 @@ import os
 import re
 import select as _select
 import shutil
+import signal
 import sys
 import termios
 import threading
@@ -66,11 +67,6 @@ def fit(text, margin=4):
     if len(plain) <= cols - margin:
         return text
     return plain[: cols - margin - 1] + "…"
-
-
-def body_height():
-    _, rows = size()
-    return max(5, rows - _row - 9)
 
 
 def enter_app():
@@ -179,7 +175,7 @@ def screen(section=""):
     if interactive():
         draw_logo()
         draw_status()
-        sys.stdout.write(f"\x1b[{CONTENT_ROW};1H\x1b[J")
+        sys.stdout.write(f"\x1b[{STATUS_ROW + 1};1H\x1b[J\x1b[{CONTENT_ROW};1H")
         sys.stdout.flush()
         _row = CONTENT_ROW
     elif enabled:
@@ -230,6 +226,10 @@ def _option_line(i, label, selected, width=1):
 KEY_PATTERN = re.compile(rb"\x1b[\[O][0-9;]*[A-Za-z~]|\x1b|[\x00-\x7f]|[\x80-\xff]+")
 
 
+class Resized(Exception):
+    pass
+
+
 def keys_of(data):
     keys = []
     for token in KEY_PATTERN.findall(data):
@@ -252,6 +252,10 @@ def keys_of(data):
     return keys
 
 
+def visible_options(count, top):
+    return max(1, min(count, size()[1] - top - 3))
+
+
 def pick(heading, options, default=0, hint="Esc back"):
     global _row
     fd = sys.stdin.fileno()
@@ -259,26 +263,40 @@ def pick(heading, options, default=0, hint="Esc back"):
     top = _row
     idx = max(0, min(default, len(options) - 1))
     number_width = len(str(len(options)))
+    visible = visible_options(len(options), top)
+    offset = max(0, min(idx - visible + 1, len(options) - visible)) if idx >= visible else 0
+    hint_row = top + visible + 2
+    resized = []
+    old_winch = signal.signal(signal.SIGWINCH, lambda *_: resized.append(True))
     sys.stdout.write(f"\x1b[{top};1H\x1b[?25l{c(GOLD, heading, True)}\x1b[K")
     result = None
-    try:
-        tty.setcbreak(fd)
-        for i, label in enumerate(options):
-            sys.stdout.write(f"\x1b[{top + 1 + i};1H{_option_line(i, label, i == idx, number_width)}\x1b[K")
-            sys.stdout.flush()
-            time.sleep(0.025)
-        hint_row = top + len(options) + 2
-        sys.stdout.write(f"\x1b[{hint_row};1H{c(GREY, f'  ↑ ↓ move   Enter select   {hint}')}\x1b[K")
+
+    def repaint():
+        nonlocal offset
+        if idx < offset:
+            offset = idx
+        elif idx >= offset + visible:
+            offset = idx - visible + 1
+        for slot in range(visible):
+            i = offset + slot
+            sys.stdout.write(f"\x1b[{top + 1 + slot};1H{_option_line(i, options[i], i == idx, number_width)}\x1b[K")
+        position = f"   {idx + 1}/{len(options)}" if len(options) > visible else ""
+        sys.stdout.write(f"\x1b[{hint_row};1H{c(GREY, f'  ↑ ↓ move   Enter select   {hint}{position}')}\x1b[K")
         sys.stdout.flush()
 
-        def repaint():
-            for i, label in enumerate(options):
-                sys.stdout.write(f"\x1b[{top + 1 + i};1H{_option_line(i, label, i == idx, number_width)}\x1b[K")
+    try:
+        tty.setcbreak(fd)
+        for slot in range(visible):
+            i = offset + slot
+            sys.stdout.write(f"\x1b[{top + 1 + slot};1H{_option_line(i, options[i], i == idx, number_width)}\x1b[K")
             sys.stdout.flush()
-
+            time.sleep(0.025)
+        repaint()
         tick = 0
         shine = None
         while True:
+            if resized:
+                raise Resized
             ready, _, _ = _select.select([fd], [], [], 0.1)
             if not ready:
                 tick += 1
@@ -330,7 +348,8 @@ def pick(heading, options, default=0, hint="Esc back"):
             break
         if result is not None:
             for _ in range(2):
-                sys.stdout.write(f"\x1b[{top + 1 + idx};1H{c(BONE, '  ▸ ' + str(idx + 1).rjust(number_width) + '  ' + fit(options[idx], 12 + number_width), True)}\x1b[K")
+                row = top + 1 + idx - offset
+                sys.stdout.write(f"\x1b[{row};1H{c(BONE, '  ▸ ' + str(idx + 1).rjust(number_width) + '  ' + fit(options[idx], 12 + number_width), True)}\x1b[K")
                 sys.stdout.flush()
                 time.sleep(0.05)
                 repaint()
@@ -338,6 +357,7 @@ def pick(heading, options, default=0, hint="Esc back"):
         sys.stdout.write(f"\x1b[{hint_row + 1};1H")
         _row = hint_row + 1
     finally:
+        signal.signal(signal.SIGWINCH, old_winch)
         termios.tcsetattr(fd, termios.TCSADRAIN, saved)
         sys.stdout.write("\x1b[?25h")
         sys.stdout.flush()

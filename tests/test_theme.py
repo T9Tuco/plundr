@@ -23,3 +23,16 @@ class PlainOutputTest(unittest.TestCase):
 
     def test_log_line_is_unchanged(self):
         self.assertEqual(theme.log_line("[08:00:00] DONE: x"), "[08:00:00] DONE: x")
+
+    def test_progress_bar_is_ascii(self):
+        bar = theme.progress_bar("50.0%", "1.0 GB", "2MiB/s", "01:00")
+        self.assertTrue(bar.startswith("[" + "#" * 15 + "-" * 15 + "]"))
+
+    def test_progress_bar_full(self):
+        self.assertTrue(theme.progress_bar("100%", "1 GB", "1MiB/s", "00:00").startswith("[" + "#" * 30 + "]"))
+
+    def test_progress_bar_unknown_percent(self):
+        self.assertTrue(theme.progress_bar("N/A", "?", "?", "?").startswith("[" + "-" * 30 + "]"))
+
+    def test_progress_bar_is_clamped(self):
+        self.assertTrue(theme.progress_bar("250%", "1 GB", "1MiB/s", "00:00").startswith("[" + "#" * 30 + "]"))

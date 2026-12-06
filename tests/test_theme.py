@@ -79,3 +79,7 @@ class LayoutTest(unittest.TestCase):
 
     def test_skull_pad_leaves_a_gap(self):
         self.assertGreater(theme.SKULL_PAD, theme.skull.W + 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -59,3 +59,15 @@ the paths live at the top of movie.py.
 * LOG_DIR holds one log per job
 
 set NO_COLOR=1 for plain text and MOVIE_NOANIM=1 to skip the animations.
+
+## tests
+
+```
+python3 -m unittest discover -s tests
+```
+
+the tests cover payload decoding, redirect handling, page parsing, the dry run download and the renderers.
+
+## credits and license
+
+the heavy lifting is done by yt-dlp and ffmpeg. MIT, see LICENSE.

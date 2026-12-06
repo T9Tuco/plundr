@@ -30,7 +30,7 @@ it also works by imitating a browser against pages that were never meant to be s
 
 ## run it
 
-you need python 3.11 or newer, ffmpeg, yt-dlp and a terminal of at least 88 columns by 26 rows for the full logo. smaller terminals get a compact header and numbered menus. truecolor looks best, 256 colours works too.
+you need python 3.11 or newer, ffmpeg, yt-dlp, less and a terminal of at least 88 columns by 26 rows for the full logo. smaller terminals get a compact header and numbered menus, and say so. truecolor looks best, 256 colours works too.
 
 ```
 python3 -m venv .venv
@@ -41,7 +41,7 @@ plundr
 
 the shebang of movie.py points at the venv python, so adjust it if your checkout does not live in /root/voedl.
 
-keys in the menus: arrows or j and k to move, enter to select, a digit to jump to an entry, esc to go back, ctrl+d to leave.
+keys in the menus: arrows or j and k to move, enter to select, a digit from 1 to 9 to jump to an entry, esc to go back, esc or ctrl+c on the main menu to leave. long lists scroll. any key skips the intro animation. a log opens in less, so q closes it again.
 
 ## dry run
 
@@ -58,7 +58,7 @@ the paths live at the top of movie.py.
 * REMOTE_TEST_DIR is the folder used by the dry run
 * LOG_DIR holds one log per job
 
-set NO_COLOR=1 for plain text and MOVIE_NOANIM=1 to skip the animations.
+set NO_COLOR=1 for plain text and MOVIE_NOANIM=1 to skip the animations. TERM=dumb gets plain text too. when the terminal is closed or killed, plundr puts it back the way it found it.
 
 ## tests
 

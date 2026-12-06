@@ -9,6 +9,7 @@ import re
 import secrets
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -27,7 +28,7 @@ REMOTE_TEST_DIR = "/mnt/hdd-storage/media/movies-test"
 TEST_HOST = "movie.test"
 REMOTE_DIR = "/mnt/hdd-storage/media/movies"
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
-PRG = re.compile(r"^PRG (.*?)\|(.*?)\|(.*?)\|(\d+|NA)$")
+PRG = re.compile(r"^PRG (.*?)\|(.*?)\|(.*?)\|(\d+(?:\.\d+)?|NA|None)$")
 JUNK = ("@$", "^^", "~@", "%?", "*~", "!!", "#&")
 
 
@@ -142,7 +143,7 @@ def human(n):
     n = float(n)
     for u in ("B", "KB", "MB", "GB"):
         if n < 1024:
-            return f"{n:.1f} {u}"
+            return f"{int(n)} B" if u == "B" else f"{n:.1f} {u}"
         n /= 1024
     return f"{n:.1f} TB"
 
@@ -238,7 +239,7 @@ def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=
     local = Path(local_dir)
     if local.is_relative_to(HDD_MOUNT) and not os.path.ismount(HDD_MOUNT):
         log("ERROR: the HDD is not mounted, nothing downloaded")
-        return
+        return False
     local.mkdir(parents=True, exist_ok=True)
     out = local / f"{name}.mp4"
     if test:
@@ -247,14 +248,14 @@ def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=
         gen = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=duration=8:size=320x240:rate=15", "-f", "lavfi", "-i", "sine=duration=8", "-c:v", "libx264", "-c:a", "aac", "-shortest", str(out)], capture_output=True, text=True)
         if gen.returncode != 0 or not out.exists():
             log(f"ERROR: ffmpeg failed: {gen.stderr.strip()}")
-            return
+            return False
         return finish(out, name, mode, host, test, t0)
     ytdlp = shutil.which("yt-dlp") or str(Path(sys.executable).parent / "yt-dlp")
     cmd = ytdlp_command(ytdlp, out, data["source"], referer, lang)
     log(f"audio: {lang or 'default'}  ->  {out}")
     log("starting yt-dlp (Ctrl+C to cancel)")
     t0 = time.time()
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     last = 0.0
     inline = False
     try:
@@ -270,7 +271,7 @@ def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=
                 log(line)
                 continue
             pct, speed, eta, got = (g.strip() for g in m.groups())
-            size = human(got) if got.isdigit() else "?"
+            size = human(got) if re.fullmatch(r"\d+(\.\d+)?", got) else "?"
             if sys.stdout.isatty():
                 progress_line(pct, size, speed, eta)
                 inline = True
@@ -286,16 +287,22 @@ def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=
         proc.wait()
         print()
         log("cancelled")
-        for f in local.glob(f"{name}*"):
-            if f.suffix in (".part", ".ytdl") or ".part" in f.name or ".f" in f.name:
-                f.unlink()
-        return
+        remove_partials(local, name, t0)
+        return False
     if inline:
         print()
     if rc != 0 or not out.exists():
         log(f"ERROR: yt-dlp exited with code {rc}")
-        return
-    finish(out, name, mode, host, test, t0)
+        remove_partials(local, name, t0)
+        return False
+    return finish(out, name, mode, host, test, t0)
+
+
+def remove_partials(local, name, since):
+    pattern = re.compile(re.escape(name) + r"(\.f(?=[\w-]*\d)[\w-]+)?\.(mp4|m4a|webm|part|ytdl)(\.part|\.ytdl)?")
+    for f in local.iterdir():
+        if f.is_file() and pattern.fullmatch(f.name) and f.stat().st_mtime >= since - 5:
+            f.unlink()
 
 
 def finish(out, name, mode, host, test, t0):
@@ -310,6 +317,7 @@ def finish(out, name, mode, host, test, t0):
         log(f"DONE: {name}")
     else:
         log(f"download ok but copy failed, file is still at {out}")
+    return ok
 
 
 def test_site():
@@ -469,13 +477,17 @@ def running_jobs_text():
     return f"{count}   {last}" if last else count
 
 
+def stop_job(signum, frame):
+    raise KeyboardInterrupt
+
+
 def main():
     if len(sys.argv) > 2 and sys.argv[1] == "--job":
         spec = Path(sys.argv[2])
         job = json.loads(spec.read_text())
         spec.unlink()
-        download(**job)
-        return
+        signal.signal(signal.SIGTERM, stop_job)
+        sys.exit(0 if download(**job) else 1)
     if len(sys.argv) > 2 and sys.argv[1] == "--resolve":
         data = resolve(sys.argv[2])
         print(json.dumps({k: data.get(k) for k in ("title", "audio_languages")}, indent=2))

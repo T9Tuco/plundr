@@ -1,9 +1,11 @@
 import base64
 import codecs
 import json
+import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -39,7 +41,10 @@ SITE_PAGE = (
 
 class HumanTest(unittest.TestCase):
     def test_bytes(self):
-        self.assertEqual(movie.human(0), "0.0 B")
+        self.assertEqual(movie.human(0), "0 B")
+
+    def test_whole_bytes_have_no_decimals(self):
+        self.assertEqual(movie.human(132), "132 B")
 
     def test_kilobytes(self):
         self.assertEqual(movie.human(1536), "1.5 KB")
@@ -58,6 +63,12 @@ class ProgressLineTest(unittest.TestCase):
 
     def test_matches_unknown_size(self):
         self.assertIsNotNone(movie.PRG.match("PRG 1.0%|Unknown B/s|Unknown|NA"))
+
+    def test_matches_fractional_bytes(self):
+        self.assertIsNotNone(movie.PRG.match("PRG 5.0%|1MiB/s|00:10|123.0"))
+
+    def test_matches_none_as_size(self):
+        self.assertIsNotNone(movie.PRG.match("PRG 5.0%|1MiB/s|00:10|None"))
 
     def test_ignores_other_output(self):
         self.assertIsNone(movie.PRG.match("[download] Destination: x.mp4"))
@@ -256,11 +267,76 @@ class StartBackgroundTest(unittest.TestCase):
         self.assertEqual(list(Path(self.tmp.name).glob("*.json")), [])
 
 
+class RemovePartialsTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.now = time.time()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def touch(self, name, age=0):
+        f = self.dir / name
+        f.write_text("x")
+        os.utime(f, (self.now - age, self.now - age))
+
+    def names(self):
+        return sorted(p.name for p in self.dir.iterdir())
+
+    def test_removes_the_partial_output_and_fragments(self):
+        for n in ("Movie.mp4", "Movie.f137.mp4", "Movie.faudio0-English.mp4", "Movie.f137.mp4.part", "Movie.ytdl"):
+            self.touch(n)
+        movie.remove_partials(self.dir, "Movie", self.now - 10)
+        self.assertEqual(self.names(), [])
+
+    def test_brackets_in_the_name_are_literal(self):
+        self.touch("Movie [2004].mp4")
+        self.touch("Movie [2004].f137.mp4")
+        movie.remove_partials(self.dir, "Movie [2004]", self.now - 10)
+        self.assertEqual(self.names(), [])
+
+    def test_other_files_stay(self):
+        for n in ("Movie.final.mp4", "Movie 2.mp4", "Other.mp4", "Movie.srt"):
+            self.touch(n)
+        movie.remove_partials(self.dir, "Movie", self.now - 10)
+        self.assertEqual(self.names(), ["Movie 2.mp4", "Movie.final.mp4", "Movie.srt", "Other.mp4"])
+
+    def test_files_from_before_the_job_stay(self):
+        self.touch("Movie.mp4", age=3600)
+        movie.remove_partials(self.dir, "Movie", self.now - 10)
+        self.assertEqual(self.names(), ["Movie.mp4"])
+
+
+class DownloadResultTest(unittest.TestCase):
+    def test_unmounted_hdd_is_a_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old = movie.HDD_MOUNT
+            movie.HDD_MOUNT = tmp
+            try:
+                self.assertFalse(movie.download({"source": "x"}, "r", "n", None, 1, tmp + "/sub"))
+            finally:
+                movie.HDD_MOUNT = old
+
+    def test_failed_copy_is_a_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "a.mp4"
+            out.write_text("x")
+            old = movie.copy_remote
+            movie.copy_remote = lambda *a: False
+            try:
+                self.assertFalse(movie.finish(out, "a", 2, "h", True, time.time()))
+            finally:
+                movie.copy_remote = old
+            self.assertTrue(out.exists())
+
+
 @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is not installed")
 class DryRunDownloadTest(unittest.TestCase):
     def test_generates_clip_locally(self):
         with tempfile.TemporaryDirectory() as tmp:
-            movie.download({"source": "test://clip"}, "https://movie.test/", "Clip (2000)", "de", 1, tmp, test=True)
+            result = movie.download({"source": "test://clip"}, "https://movie.test/", "Clip (2000)", "de", 1, tmp, test=True)
+            self.assertTrue(result)
             clip = Path(tmp) / "Clip (2000).mp4"
             self.assertTrue(clip.exists())
             self.assertGreater(clip.stat().st_size, 1000)

@@ -17,6 +17,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+import hosters
 import theme
 
 try:
@@ -88,6 +89,16 @@ def resolve(url, opener=None):
             if not isinstance(source, str) or not source.startswith(("http://", "https://")):
                 raise ResolveError("payload has no usable source")
             return data
+        found = hosters.extract(page, final, lambda u, ref=None: fetch(opener, u, ref))
+        if found:
+            log(f"stream found on {found['hoster']}")
+            return found
+        frame = hosters.iframe_of(page, final)
+        if frame:
+            log(f"  player frame {frame[:100]}")
+            referer = final
+            url = frame
+            continue
         meta = re.search(r"http-equiv=[\"']refresh[\"'][^>]*url=['\"]?([^'\">]+)", page, re.I)
         nxt = meta.group(1) if meta else None
         if not nxt:
@@ -352,9 +363,14 @@ def classify_link(url):
         return "test"
     if parsed.scheme not in ("http", "https") or not host:
         return None
-    if re.search(r"/e/[a-z0-9]+", parsed.path) or "voe" in host:
+    if re.search(r"/(e|embed|embed-[a-z0-9]+)(/|\.|$)", parsed.path) or hosters.identify(host):
         return "embed"
     return "page"
+
+
+def player_referer(data, default):
+    ref = data.get("referer")
+    return ref if isinstance(ref, str) and ref.startswith(("http://", "https://")) else default
 
 
 def title_to_name(title):
@@ -382,7 +398,7 @@ def new_download(local_dir, host):
     elif kind == "embed":
         with theme.Spinner("Loading link"):
             data = resolve(url)
-        referer = re.match(r"https?://[^/]+", url).group(0) + "/"
+        referer = player_referer(data, re.match(r"https?://[^/]+", url).group(0) + "/")
         name = title_to_name(data.get("title"))
     else:
         with theme.Spinner("Loading page"):
@@ -394,7 +410,7 @@ def new_download(local_dir, host):
         with theme.Spinner("Resolving link"):
             link = mint_link(site, entry)
             data = resolve(link, site["opener"])
-        referer = site["page"]
+        referer = player_referer(data, site["page"])
         name = site["name"] or title_to_name(data.get("title"))
     langs = data.get("audio_languages") or []
     log(f"title: {data.get('title')}")

@@ -91,7 +91,7 @@ def resolve(url, opener=None):
         if not nxt:
             raise ResolveError("no source and no redirect found")
         referer = final
-        url = htmllib.unescape(nxt)
+        url = urllib.parse.urljoin(final, htmllib.unescape(nxt))
     raise ResolveError("too many redirects")
 
 
@@ -104,14 +104,14 @@ def parse_site(url):
     title = re.search(r"<title>([^<]+)</title>", page)
     name = ""
     if title:
-        name = re.split(r"\s+jetzt\s+|\s+[-–]\s+", title.group(1))[0].strip()
+        name = re.split(r"\s+jetzt\s+|\s+[-–]\s+", htmllib.unescape(title.group(1)))[0].strip()
     mint = re.search(r'"openMint":"([^"]+)"', page)
     mint_url = mint.group(1).replace("\\/", "/") if mint else base + "/n"
     entries = []
     for row in re.split(r'<div class="provider-row">', page)[1:]:
         lang = re.search(r'provider-row__lang">([^<]+)<', row)
         for chip in re.finditer(r'data-p="([^"]+)"[^>]*?aria-label="([^"]+)"(.*?)provider-chip__metadata-tag">([^<]*)<', row, re.S):
-            entries.append({"lang": lang.group(1).strip() if lang else "?", "host": chip.group(2), "tag": chip.group(4), "p": chip.group(1)})
+            entries.append({"lang": htmllib.unescape(lang.group(1)).strip() if lang else "?", "host": htmllib.unescape(chip.group(2)), "tag": htmllib.unescape(chip.group(4)), "p": chip.group(1)})
     if not entries:
         raise ResolveError("no hosters found on the page")
     return {"opener": opener, "jar": jar, "csrf": csrf.group(1) if csrf else "", "mint": mint_url, "page": final, "entries": entries, "name": name}
@@ -329,13 +329,30 @@ def test_site():
     return entries, data
 
 
+def classify_link(url):
+    parsed = urllib.parse.urlparse(url if "//" in url else "//" + url)
+    host = parsed.hostname or ""
+    if host == TEST_HOST:
+        return "test"
+    if parsed.scheme not in ("http", "https") or not host:
+        return None
+    if re.search(r"/e/[a-z0-9]+", parsed.path) or "voe" in host:
+        return "embed"
+    return "page"
+
+
+def title_to_name(title):
+    title = title.strip() if isinstance(title, str) and title.strip() else "video"
+    return re.sub(r"\.(mp4|mkv|webm|avi|mov|m4v)$", "", title, flags=re.I)
+
+
 def new_download(local_dir, host):
     theme.screen("New download")
     url = ask("Paste a link", note=f"VOE embed or movie page, or {TEST_HOST} for a dry run")
-    test = url.replace("http://", "").replace("https://", "").split("/")[0] == TEST_HOST
-    if not test and not url.startswith("http"):
-        log("that is not a link")
-        return
+    kind = classify_link(url)
+    if kind is None:
+        raise ResolveError("that is not a link")
+    test = kind == "test"
     site = None
     if test:
         entries, data = test_site()
@@ -346,11 +363,11 @@ def new_download(local_dir, host):
         referer = f"https://{TEST_HOST}/"
         name = "Test Movie (2000)"
         local_dir = str(Path(local_dir) / "test")
-    elif re.search(r"/e/[a-z0-9]+", url) or "voe" in url.split("/")[2]:
+    elif kind == "embed":
         with theme.Spinner("Loading link"):
             data = resolve(url)
         referer = re.match(r"https?://[^/]+", url).group(0) + "/"
-        name = Path(data.get("title", "video")).stem
+        name = title_to_name(data.get("title"))
     else:
         with theme.Spinner("Loading page"):
             site = parse_site(url)
@@ -362,7 +379,7 @@ def new_download(local_dir, host):
             link = mint_link(site, entry)
             data = resolve(link, site["opener"])
         referer = site["page"]
-        name = site["name"] or Path(data.get("title", "video")).stem
+        name = site["name"] or title_to_name(data.get("title"))
     langs = data.get("audio_languages") or []
     log(f"title: {data.get('title')}")
     log("audio tracks: " + (", ".join(f"{l['language']}/{l['countryCode']}" for l in langs) or "single"))
@@ -388,19 +405,34 @@ def new_download(local_dir, host):
             log(f"watch it with: tail -f {logfile}")
 
 
+def mtime(f):
+    try:
+        return f.stat().st_mtime
+    except OSError:
+        return 0.0
+
+
 def list_logs():
-    files = sorted(Path(LOG_DIR).glob("movie-*.log"), key=lambda f: f.stat().st_mtime, reverse=True)
-    return files
+    return sorted(Path(LOG_DIR).glob("movie-*.log"), key=mtime, reverse=True)
 
 
 def log_label(f):
-    st = f.stat()
     unit = f.stem
+    try:
+        st = f.stat()
+        text = f.read_text(errors="replace")
+    except OSError:
+        return f"{unit}  unreadable"
     active = subprocess.run(["systemctl", "is-active", "--quiet", unit]).returncode == 0
     when = time.strftime("%d.%m. %H:%M", time.localtime(st.st_mtime))
-    lines = f.read_text(errors="replace").strip().splitlines()
+    lines = text.strip().splitlines()
     last = ANSI.sub("", lines[-1])[:60] if lines else ""
-    state = "RUNNING" if active else "done"
+    if active:
+        state = "RUNNING"
+    elif "DONE:" in text:
+        state = "done"
+    else:
+        state = "failed"
     return f"{unit}  {when}  {human(st.st_size):>9}  {state:<7}  {last}"
 
 
@@ -489,7 +521,11 @@ def main():
         signal.signal(signal.SIGTERM, stop_job)
         sys.exit(0 if download(**job) else 1)
     if len(sys.argv) > 2 and sys.argv[1] == "--resolve":
-        data = resolve(sys.argv[2])
+        try:
+            data = resolve(sys.argv[2])
+        except Exception as e:
+            print(f"ERROR: {e}")
+            sys.exit(1)
         print(json.dumps({k: data.get(k) for k in ("title", "audio_languages")}, indent=2))
         return
     local_dir = LOCAL_DIR

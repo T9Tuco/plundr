@@ -3,6 +3,7 @@ import codecs
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -131,6 +132,11 @@ class ResolveTest(unittest.TestCase):
         self.pages["https://w.example/p"] = player_page({"source": "https://cdn/q.m3u8"})
         self.assertEqual(movie.resolve("https://v.example/e/abc")["source"], "https://cdn/q.m3u8")
 
+    def test_relative_redirects_are_resolved(self):
+        self.pages["https://v.example/e/abc"] = '<meta http-equiv="refresh" content="0; url=/player/abc">'
+        self.pages["https://v.example/player/abc"] = player_page({"source": "https://cdn/r.m3u8"})
+        self.assertEqual(movie.resolve("https://v.example/e/abc")["source"], "https://cdn/r.m3u8")
+
     def test_page_without_source_fails(self):
         self.pages["https://v.example/e/abc"] = "<html>nothing here</html>"
         with self.assertRaises(movie.ResolveError):
@@ -179,6 +185,13 @@ class ParseSiteTest(unittest.TestCase):
         entries = movie.parse_site("https://site.example/film/1")["entries"]
         self.assertEqual([(e["lang"], e["host"], e["tag"], e["p"]) for e in entries], [("Deutsch", "VOE", "HD", "abc"), ("Deutsch", "Streamtape", "SD", "def"), ("English", "VOE", "HD", "ghi")])
 
+    def test_html_entities_are_decoded(self):
+        page = SITE_PAGE.replace("Test Film jetzt", "Tom &amp; Jerry jetzt").replace("Deutsch", "Deutsch &amp; Co")
+        movie.fetch = lambda opener, url, referer=None, data=None, headers=None: ("https://site.example/film/1", page)
+        site = movie.parse_site("https://site.example/film/1")
+        self.assertEqual(site["name"], "Tom & Jerry")
+        self.assertEqual(site["entries"][0]["lang"], "Deutsch & Co")
+
     def test_page_without_hosters_fails(self):
         movie.fetch = lambda opener, url, referer=None, data=None, headers=None: (url, "<html></html>")
         with self.assertRaises(movie.ResolveError):
@@ -207,6 +220,63 @@ class YtdlpCommandTest(unittest.TestCase):
 
     def test_existing_files_are_overwritten(self):
         self.assertIn("--force-overwrites", self.command())
+
+
+class ClassifyLinkTest(unittest.TestCase):
+    def test_test_host_with_and_without_scheme(self):
+        for url in ("movie.test", "http://movie.test", "https://movie.test/film/1"):
+            self.assertEqual(movie.classify_link(url), "test")
+
+    def test_embed_links(self):
+        self.assertEqual(movie.classify_link("https://voe.example/e/abc123"), "embed")
+        self.assertEqual(movie.classify_link("https://other.example/e/abc123"), "embed")
+
+    def test_movie_pages(self):
+        self.assertEqual(movie.classify_link("https://site.example/film/1"), "page")
+
+    def test_garbage_is_rejected(self):
+        for url in ("", "httpfoo", "http:x", "https://", "ftp://site.example/x", "just some words", "javascript:alert(1)"):
+            self.assertIsNone(movie.classify_link(url), url)
+
+
+class TitleToNameTest(unittest.TestCase):
+    def test_removes_video_extensions(self):
+        self.assertEqual(movie.title_to_name("Film.mp4"), "Film")
+        self.assertEqual(movie.title_to_name("Film.MKV"), "Film")
+
+    def test_keeps_dots_inside_titles(self):
+        self.assertEqual(movie.title_to_name("Mr. Robot"), "Mr. Robot")
+        self.assertEqual(movie.title_to_name("Movie 2.0"), "Movie 2.0")
+        self.assertEqual(movie.title_to_name("AC/DC Live"), "AC/DC Live")
+
+    def test_missing_title_falls_back(self):
+        for title in (None, "", "   ", 5):
+            self.assertEqual(movie.title_to_name(title), "video")
+
+
+class LogLabelTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.run = subprocess.run
+        subprocess.run = lambda *a, **k: subprocess.CompletedProcess(a, 3)
+
+    def tearDown(self):
+        subprocess.run = self.run
+        self.tmp.cleanup()
+
+    def label(self, text):
+        f = Path(self.tmp.name) / "movie-1.log"
+        f.write_text(text)
+        return movie.log_label(f)
+
+    def test_finished_job(self):
+        self.assertIn("done", self.label("[08:00:00] DONE: x\n"))
+
+    def test_failed_job(self):
+        self.assertIn("failed", self.label("[08:00:00] ERROR: boom\n"))
+
+    def test_missing_file_does_not_raise(self):
+        self.assertIn("unreadable", movie.log_label(Path(self.tmp.name) / "gone.log"))
 
 
 class TestSiteTest(unittest.TestCase):

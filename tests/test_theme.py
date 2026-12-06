@@ -36,3 +36,21 @@ class PlainOutputTest(unittest.TestCase):
 
     def test_progress_bar_is_clamped(self):
         self.assertTrue(theme.progress_bar("250%", "1 GB", "1MiB/s", "00:00").startswith("[" + "#" * 30 + "]"))
+
+
+class ColourOutputTest(unittest.TestCase):
+    def setUp(self):
+        self.enabled = theme.enabled
+        theme.enabled = True
+
+    def tearDown(self):
+        theme.enabled = self.enabled
+
+    def test_colour_wraps_text(self):
+        self.assertEqual(theme.c(theme.GOLD, "x"), "\x1b[38;5;220mx\x1b[0m")
+
+    def test_bold_colour(self):
+        self.assertEqual(theme.c(theme.RED, "x", True), "\x1b[1;38;5;160mx\x1b[0m")
+
+    def test_errors_are_highlighted(self):
+        self.assertIn("\x1b[1;38;5;160m", theme.log_line("ERROR: boom"))

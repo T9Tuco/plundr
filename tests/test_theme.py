@@ -64,3 +64,18 @@ class ColourOutputTest(unittest.TestCase):
     def test_fit_shortens_long_text(self):
         cols, _ = theme.size()
         self.assertLessEqual(len(theme.fit("x" * 500)), cols)
+
+
+class LayoutTest(unittest.TestCase):
+    def test_rows_do_not_overlap(self):
+        self.assertLess(theme.LOGO_TOP + theme.LOGO_H - 1, theme.STATUS_ROW)
+        self.assertLess(theme.STATUS_ROW, theme.CONTENT_ROW)
+
+    def test_title_rows_fit_into_logo(self):
+        self.assertLess(max(theme.TITLE_ROWS), theme.LOGO_H)
+
+    def test_eye_rows_fit_into_logo(self):
+        self.assertLess(max(theme.EYE_ROWS), theme.LOGO_H)
+
+    def test_skull_pad_leaves_a_gap(self):
+        self.assertGreater(theme.SKULL_PAD, theme.skull.W + 2)

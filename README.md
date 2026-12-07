@@ -10,7 +10,8 @@ plundr does the redirect dance for you, pulls the stream down with yt-dlp and sh
 [![Status](https://img.shields.io/badge/status-homelab-lightgrey.svg)](#the-part-you-should-read-first)
 
 ## what it does
-* takes a VOE embed link or a movie page that lists hosters, and lets you pick one
+* takes an embed link or a movie page that lists hosters, and lets you pick one
+* knows six hosters: VOE, Doodstream, Filemoon, Luluvdo, Vidmoly and Vidoza
 * walks the redirects, unscrambles the player payload and finds the real stream
 * offers the audio tracks when the stream has several
 * downloads in the background as its own systemd unit, so closing the terminal does not kill the job
@@ -33,7 +34,7 @@ the logo stays on top and only the current step is shown. any key skips the intr
 long lists scroll, a log opens in less, and resizing the window redraws the screen.
 
 ## how it works
-a movie page lists its hosters as rows of chips and every chip carries a token. plundr posts that token to the mint endpoint of the page, gets an embed link back and follows the redirects until the player page shows up. the player ships its config as a scrambled blob (rot13, base64, a character shift, a reversal, base64 again), which plundr unscrambles to find the stream address. anything that is not an http link is rejected before it gets near yt-dlp.
+a movie page lists its hosters as rows of chips and every chip carries a token. plundr posts that token to the mint endpoint of the page, gets an embed link back and follows the redirects until the player page shows up. the player ships its config as a scrambled blob (rot13, base64, a character shift, a reversal, base64 again), which plundr unscrambles to find the stream address. the other five hosters are read from their player pages: Doodstream builds its signed url from a `pass_md5` call, the rest hide a jwplayer config, sometimes inside a packed script, and plundr unpacks it and takes the hls or mp4 address. a player inside an iframe is followed. anything that is not an http link is rejected before it gets near yt-dlp.
 
 the stream goes to yt-dlp. progress comes from a custom progress template and lands in a log file. every download is its own transient unit started with systemd-run, so the menu stays free and one failing job cannot touch another. a job that fails exits with 1 and cleans up its partial files.
 
@@ -41,13 +42,14 @@ the interface is plain ANSI escape codes on the alternate screen, no curses. the
 
 * `movie.py` link handling, download, copy, jobs, menus
 * `theme.py` screens, keys, animations, progress bar, spinner
+* `hosters.py` the extractors for every hoster except VOE, which `movie.py` decodes itself
 * `skull.py` the renderers for skull, bones and lettering
 * `tools/render_logo.py` regenerates `assets/logo.png`
 
 ## the part you should read first
 downloading from streaming sites can break their terms of service, and depending on the content and on where you live it can break copyright law. plundr is meant for videos you have the right to keep. what you point it at is your decision and your responsibility.
 
-it also works by imitating a browser against pages that were never meant to be scripted. those pages change without notice, so expect it to break every now and then. the unscrambling step is the moving target.
+it also works by imitating a browser against pages that were never meant to be scripted. those pages change without notice, so expect it to break every now and then. the unscrambling step is the moving target, and the five newer extractors were written against the usual page layouts and only tested on made up pages, so treat them as unproven until each has worked on a real link. Filemoon in particular has been moving to an encrypted player api that plundr does not read yet.
 
 it is young and written for one homelab. it runs as root because it uses systemd-run, it expects passwordless ssh to the media server, and the paths and the host are constants at the top of `movie.py`. there is no config file yet. the shebang points at `/root/voedl/.venv/bin/python`, so change it if your checkout lives somewhere else. no warranty.
 

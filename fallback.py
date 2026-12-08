@@ -52,13 +52,14 @@ def rank_table(ranking):
 
 def ranked(entries, table):
     unknown = {}
+    base = max(table.values()) + 1 if table else 0
     keyed = []
     for index, entry in enumerate(entries):
         host = normalize(entry.get("host"))
         if host in table:
             rank = table[host]
         else:
-            rank = len(table) + unknown.setdefault(host, len(unknown))
+            rank = base + unknown.setdefault(host, len(unknown))
         keyed.append((rank, quality_rank(entry.get("tag")), index, entry))
     keyed.sort(key=lambda item: item[:3])
     return [item[3] for item in keyed]

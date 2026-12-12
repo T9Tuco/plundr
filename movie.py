@@ -331,7 +331,7 @@ def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=
         print()
         log("cancelled")
         remove_partials(local, name, t0)
-        return False
+        raise
     if inline:
         print()
     if rc != 0 or not out.exists():
@@ -339,6 +339,10 @@ def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=
         remove_partials(local, name, t0)
         return False
     return finish(out, name, mode, host, test, t0, subdir, series)
+
+
+def resolve_item(item):
+    raise ResolveError("resolver not wired yet")
 
 
 def remove_partials(local, name, since):
@@ -570,9 +574,8 @@ def main():
     if len(sys.argv) > 2 and sys.argv[1] == "--job":
         spec = Path(sys.argv[2])
         job = json.loads(spec.read_text())
-        spec.unlink()
         signal.signal(signal.SIGTERM, stop_job)
-        sys.exit(0 if download(**job) else 1)
+        sys.exit(0 if queue_runner.run_spec(job, resolve_item, download, log) else 1)
     if len(sys.argv) > 2 and sys.argv[1] == "--resolve":
         try:
             data = resolve(sys.argv[2])

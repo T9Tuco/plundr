@@ -533,5 +533,82 @@ class SubdirDownloadTest(unittest.TestCase):
                 self.assertEqual(list(Path(tmp).iterdir()), [])
 
 
+class JobEntryTest(unittest.TestCase):
+    def test_resolve_item_stub_raises(self):
+        with self.assertRaises(movie.ResolveError):
+            movie.resolve_item({"url": "u", "kind": "page"})
+
+    def test_cancel_is_reraised_from_download(self):
+        class Boom:
+            def __iter__(self):
+                raise KeyboardInterrupt
+
+        class P:
+            stdout = Boom()
+
+            def terminate(self):
+                pass
+
+            def wait(self):
+                return 0
+
+        old = movie.subprocess.Popen
+        movie.subprocess.Popen = lambda *a, **k: P()
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                with self.assertRaises(KeyboardInterrupt):
+                    movie.download({"source": "x"}, "r", "n", None, 1, tmp)
+        finally:
+            movie.subprocess.Popen = old
+
+
+@unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is not installed")
+class JobProcessTest(unittest.TestCase):
+    def run_job(self, spec):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "out"
+            spec = json.loads(json.dumps(spec).replace("@@", str(target)))
+            f = Path(tmp) / "job.json"
+            f.write_text(json.dumps(spec))
+            p = subprocess.run([sys.executable, str(Path(movie.__file__)), "--job", str(f)], capture_output=True, text=True)
+            return p, sorted(str(x.relative_to(target)) for x in target.rglob("*.mp4")) if target.exists() else [], f.exists()
+
+    def entry(self, name, **extra):
+        base = {"data": {"source": "test://x"}, "referer": "r", "name": name, "lang": None, "mode": 1, "local_dir": "@@", "test": True}
+        base.update(extra)
+        return base
+
+    def test_queue_runs_all_items_and_reports(self):
+        spec = {"items": [self.entry("S01E01", subdir="Show/Season 01", series=True), self.entry("S01E02", subdir="Show/Season 01", series=True)]}
+        p, files, kept = self.run_job(spec)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual(files, ["Show/Season 01/S01E01.mp4", "Show/Season 01/S01E02.mp4"])
+        self.assertIn("[2/2] S01E02", p.stdout)
+        self.assertIn("QUEUE DONE: 2 ok, 0 failed", p.stdout)
+        self.assertIn("DONE: S01E01", p.stdout)
+        self.assertTrue(kept)
+
+    def test_failing_item_gives_exit_code_one_but_the_rest_runs(self):
+        spec = {"items": [self.entry("a", subdir="../escape"), self.entry("b")]}
+        p, files, _ = self.run_job(spec)
+        self.assertEqual(p.returncode, 1)
+        self.assertEqual(files, ["b.mp4"])
+        self.assertIn("QUEUE DONE: 1 ok, 1 failed", p.stdout)
+
+    def test_unwired_resolver_fails_the_item(self):
+        spec = {"items": [{"name": "a", "url": "https://x/1", "kind": "page", "lang": None, "mode": 1, "local_dir": "@@", "test": True}, self.entry("b")]}
+        p, files, _ = self.run_job(spec)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("resolver not wired yet", p.stdout)
+        self.assertEqual(files, ["b.mp4"])
+
+    def test_single_spec_still_works(self):
+        p, files, kept = self.run_job(self.entry("Heat (1995)"))
+        self.assertEqual(p.returncode, 0, p.stdout)
+        self.assertEqual(files, ["Heat (1995).mp4"])
+        self.assertNotIn("QUEUE", p.stdout)
+        self.assertTrue(kept)
+
+
 if __name__ == "__main__":
     unittest.main()

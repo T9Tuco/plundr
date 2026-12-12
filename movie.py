@@ -18,6 +18,7 @@ import urllib.request
 from pathlib import Path
 
 import hosters
+import queue_runner
 import theme
 
 try:
@@ -33,6 +34,8 @@ REMOTE_HOST = "192.168.68.102"
 REMOTE_TEST_DIR = "/mnt/hdd-storage/media/movies-test"
 TEST_HOST = "movie.test"
 REMOTE_DIR = "/mnt/hdd-storage/media/movies"
+REMOTE_SERIES_DIR = "/mnt/hdd-storage/media/tv"
+REMOTE_SERIES_TEST_DIR = "/mnt/hdd-storage/media/tv-test"
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 PRG = re.compile(r"^PRG (.*?)\|(.*?)\|(.*?)\|(\d+(?:\.\d+)?|NA|None)$")
 JUNK = ("@$", "^^", "~@", "%?", "*~", "!!", "#&")
@@ -239,8 +242,16 @@ def run_cmd(cmd):
     return p.returncode
 
 
-def copy_remote(out, name, host, test=False):
-    target = f"{REMOTE_TEST_DIR if test else REMOTE_DIR}/{name}"
+def remote_target(name, test=False, subdir=None, series=False):
+    if series:
+        base = REMOTE_SERIES_TEST_DIR if test else REMOTE_SERIES_DIR
+        return f"{base}/{subdir}" if subdir else base
+    base = REMOTE_TEST_DIR if test else REMOTE_DIR
+    return f"{base}/{subdir or name}"
+
+
+def copy_remote(out, name, host, test=False, subdir=None, series=False):
+    target = remote_target(name, test, subdir, series)
     log(f"copying to {host}:{target}/")
     if run_cmd(["ssh", "-o", "BatchMode=yes", host, "mkdir", "-p", shlex.quote(target)]) != 0:
         log("ERROR: could not create the target folder")
@@ -262,8 +273,13 @@ def ytdlp_command(ytdlp, out, source, referer, lang):
     ]
 
 
-def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=False):
-    local = Path(local_dir)
+def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=False, subdir=None, series=False):
+    try:
+        subdir = queue_runner.validate_subdir(subdir)
+    except ValueError as e:
+        log(f"ERROR: {e}")
+        return False
+    local = Path(local_dir) / subdir if subdir else Path(local_dir)
     if local.is_relative_to(HDD_MOUNT) and not os.path.ismount(HDD_MOUNT):
         log("ERROR: the HDD is not mounted, nothing downloaded")
         return False
@@ -276,7 +292,7 @@ def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=
         if gen.returncode != 0 or not out.exists():
             log(f"ERROR: ffmpeg failed: {gen.stderr.strip()}")
             return False
-        return finish(out, name, mode, host, test, t0)
+        return finish(out, name, mode, host, test, t0, subdir, series)
     ytdlp = shutil.which("yt-dlp") or str(Path(sys.executable).parent / "yt-dlp")
     cmd = ytdlp_command(ytdlp, out, data["source"], referer, lang)
     log(f"audio: {lang or 'default'}  ->  {out}")
@@ -322,7 +338,7 @@ def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=
         log(f"ERROR: yt-dlp exited with code {rc}")
         remove_partials(local, name, t0)
         return False
-    return finish(out, name, mode, host, test, t0)
+    return finish(out, name, mode, host, test, t0, subdir, series)
 
 
 def remove_partials(local, name, since):
@@ -332,14 +348,19 @@ def remove_partials(local, name, since):
             f.unlink()
 
 
-def finish(out, name, mode, host, test, t0):
+def finish(out, name, mode, host, test, t0, subdir=None, series=False):
     log(f"download finished in {int(time.time() - t0)} s ({human(out.stat().st_size)})")
     ok = True
     if mode in (0, 2):
-        ok = copy_remote(out, name, host, test)
+        ok = copy_remote(out, name, host, test, subdir, series)
     if mode == 0 and ok:
         out.unlink()
         log("local copy removed")
+        if subdir:
+            try:
+                out.parent.rmdir()
+            except OSError:
+                pass
     if ok:
         log(f"DONE: {name}")
     else:

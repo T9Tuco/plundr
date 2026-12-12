@@ -2,6 +2,7 @@ import base64
 import codecs
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -437,6 +438,99 @@ class DryRunDownloadTest(unittest.TestCase):
             clip = Path(tmp) / "Clip (2000).mp4"
             self.assertTrue(clip.exists())
             self.assertGreater(clip.stat().st_size, 1000)
+
+
+class RemoteTargetTest(unittest.TestCase):
+    def test_movie_goes_to_its_own_folder(self):
+        self.assertEqual(movie.remote_target("Heat (1995)"), f"{movie.REMOTE_DIR}/Heat (1995)")
+
+    def test_movie_test_folder(self):
+        self.assertEqual(movie.remote_target("Heat (1995)", test=True), f"{movie.REMOTE_TEST_DIR}/Heat (1995)")
+
+    def test_series_goes_to_subdir(self):
+        self.assertEqual(movie.remote_target("S01E01", subdir="Show (2020)/Season 01", series=True), f"{movie.REMOTE_SERIES_DIR}/Show (2020)/Season 01")
+
+    def test_series_test_folder(self):
+        self.assertEqual(movie.remote_target("S01E01", True, "Show (2020)/Season 01", True), f"{movie.REMOTE_SERIES_TEST_DIR}/Show (2020)/Season 01")
+
+    def test_series_without_subdir_uses_the_root(self):
+        self.assertEqual(movie.remote_target("x", series=True), movie.REMOTE_SERIES_DIR)
+
+    def test_movie_with_subdir_uses_it_instead_of_the_name(self):
+        self.assertEqual(movie.remote_target("x", subdir="Collection/x"), f"{movie.REMOTE_DIR}/Collection/x")
+
+    def test_series_dirs_are_the_documented_paths(self):
+        self.assertEqual(movie.REMOTE_SERIES_DIR, "/mnt/hdd-storage/media/tv")
+        self.assertEqual(movie.REMOTE_SERIES_TEST_DIR, "/mnt/hdd-storage/media/tv-test")
+
+
+class CopyRemoteTest(unittest.TestCase):
+    def setUp(self):
+        self.calls = []
+        self.run_cmd = movie.run_cmd
+        movie.run_cmd = lambda cmd: self.calls.append(cmd) or 0
+
+    def tearDown(self):
+        movie.run_cmd = self.run_cmd
+
+    def test_names_with_spaces_and_parentheses_are_quoted_for_mkdir(self):
+        movie.copy_remote(Path("/tmp/S01E02.mp4"), "S01E02", "h", False, "Little Show (2020)/Season 01", True)
+        mkdir = self.calls[0]
+        self.assertEqual(mkdir[-3:-1], ["mkdir", "-p"])
+        self.assertEqual(shlex.split(mkdir[-1]), [f"{movie.REMOTE_SERIES_DIR}/Little Show (2020)/Season 01"])
+
+    def test_scp_targets_the_series_folder(self):
+        movie.copy_remote(Path("/tmp/S01E02.mp4"), "S01E02", "h", False, "Little Show (2020)/Season 01", True)
+        self.assertEqual(self.calls[1][-1], f"h:{movie.REMOTE_SERIES_DIR}/Little Show (2020)/Season 01/S01E02.mp4")
+
+    def test_movie_without_subdir_is_unchanged(self):
+        movie.copy_remote(Path("/tmp/Heat (1995).mp4"), "Heat (1995)", "h")
+        self.assertEqual(self.calls[1][-1], f"h:{movie.REMOTE_DIR}/Heat (1995)/Heat (1995).mp4")
+
+    def test_test_mode_uses_the_test_series_folder(self):
+        movie.copy_remote(Path("/tmp/a.mp4"), "a", "h", True, "Show/Season 01", True)
+        self.assertIn(movie.REMOTE_SERIES_TEST_DIR, shlex.split(self.calls[0][-1])[0])
+
+    def test_mkdir_failure_stops_before_scp(self):
+        movie.run_cmd = lambda cmd: self.calls.append(cmd) or 1
+        self.assertFalse(movie.copy_remote(Path("/tmp/a.mp4"), "a", "h"))
+        self.assertEqual(len(self.calls), 1)
+
+
+@unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is not installed")
+class SubdirDownloadTest(unittest.TestCase):
+    def test_series_clip_lands_in_the_local_subdir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = movie.download({"source": "test://clip"}, "https://movie.test/", "S01E01", None, 1, tmp, test=True, subdir="Show (2020)/Season 01", series=True)
+            self.assertTrue(result)
+            self.assertTrue((Path(tmp) / "Show (2020)" / "Season 01" / "S01E01.mp4").exists())
+
+    def test_series_copy_goes_to_the_series_test_folder(self):
+        calls = []
+        old = movie.run_cmd
+        movie.run_cmd = lambda cmd: calls.append(cmd) or 0
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                self.assertTrue(movie.download({"source": "x"}, "r", "S01E01", None, 2, tmp, test=True, subdir="Show (2020)/Season 01", series=True))
+        finally:
+            movie.run_cmd = old
+        self.assertEqual(calls[1][-1], f"192.168.68.102:{movie.REMOTE_SERIES_TEST_DIR}/Show (2020)/Season 01/S01E01.mp4")
+
+    def test_remote_only_removes_the_empty_local_subdir(self):
+        old = movie.run_cmd
+        movie.run_cmd = lambda cmd: 0
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                self.assertTrue(movie.download({"source": "x"}, "r", "S01E01", None, 0, tmp, test=True, subdir="Show/Season 01", series=True))
+                self.assertFalse((Path(tmp) / "Show" / "Season 01").exists())
+        finally:
+            movie.run_cmd = old
+
+    def test_bad_subdir_fails_without_touching_disk(self):
+        for bad in ("/abs", "../x", "a/../b", "a//b", ""):
+            with tempfile.TemporaryDirectory() as tmp:
+                self.assertFalse(movie.download({"source": "x"}, "r", "n", None, 1, tmp, test=True, subdir=bad))
+                self.assertEqual(list(Path(tmp).iterdir()), [])
 
 
 if __name__ == "__main__":

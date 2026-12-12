@@ -236,5 +236,108 @@ class RunSpecTest(unittest.TestCase):
         self.assertFalse(queue_runner.is_queue({"items": "x"}))
 
 
+class RetrySpecTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write(self, spec, log_lines=None):
+        spec_path = self.dir / "movie-1.json"
+        spec_path.write_text(json.dumps(spec))
+        if log_lines is not None:
+            (self.dir / "movie-1.log").write_text("\n".join(log_lines) + "\n")
+        return spec_path
+
+    def test_only_items_without_done_remain(self):
+        path = self.write({"items": [item("a"), item("b"), item("c")]}, ["[10:00:00] DONE: a", "[10:00:05] ERROR: x", "[10:00:09] DONE: c"])
+        self.assertEqual([i["name"] for i in queue_runner.retry_spec(path)["items"]], ["b"])
+
+    def test_missing_log_retries_everything(self):
+        path = self.write({"items": [item("a"), item("b")]})
+        self.assertEqual(len(queue_runner.retry_spec(path)["items"]), 2)
+
+    def test_all_done_gives_an_empty_queue(self):
+        path = self.write({"items": [item("a")]}, ["[10:00:00] DONE: a"])
+        self.assertEqual(queue_runner.retry_spec(path), {"items": []})
+
+    def test_only_failed_false_returns_everything(self):
+        path = self.write({"items": [item("a"), item("b")]}, ["[10:00:00] DONE: a"])
+        self.assertEqual(len(queue_runner.retry_spec(path, only_failed=False)["items"]), 2)
+
+    def test_single_spec_without_done_is_returned_as_is(self):
+        spec = item("Heat (1995)")
+        path = self.write(spec, ["[10:00:00] ERROR: yt-dlp exited with code 1"])
+        self.assertEqual(queue_runner.retry_spec(path), spec)
+
+    def test_single_spec_with_done_has_nothing_left(self):
+        path = self.write(item("Heat (1995)"), ["[10:00:00] DONE: Heat (1995)"])
+        self.assertEqual(queue_runner.retry_spec(path), {"items": []})
+
+    def test_single_spec_only_failed_false(self):
+        spec = item("Heat (1995)")
+        path = self.write(spec, ["[10:00:00] DONE: Heat (1995)"])
+        self.assertEqual(queue_runner.retry_spec(path, only_failed=False), spec)
+
+    def test_ansi_colored_log_lines_are_understood(self):
+        path = self.write({"items": [item("a"), item("b")]}, ["\x1b[2m[10:00:00]\x1b[0m \x1b[33mDONE: a\x1b[0m"])
+        self.assertEqual([i["name"] for i in queue_runner.retry_spec(path)["items"]], ["b"])
+
+    def test_names_with_parentheses_match_exactly(self):
+        path = self.write({"items": [item("Show (2020) S01E01"), item("Show (2020) S01E02")]}, ["[10:00:00] DONE: Show (2020) S01E01"])
+        self.assertEqual([i["name"] for i in queue_runner.retry_spec(path)["items"]], ["Show (2020) S01E02"])
+
+    def test_prefix_names_do_not_match(self):
+        path = self.write({"items": [item("a"), item("ab")]}, ["[10:00:00] DONE: ab"])
+        self.assertEqual([i["name"] for i in queue_runner.retry_spec(path)["items"]], ["a"])
+
+    def test_duplicate_names_consume_one_done_each(self):
+        path = self.write({"items": [item("a"), item("a")]}, ["[10:00:00] DONE: a"])
+        self.assertEqual(len(queue_runner.retry_spec(path)["items"]), 1)
+
+    def test_items_keep_all_their_keys(self):
+        it = {"name": "a", "url": "https://x/1", "kind": "page", "subdir": "S/Season 01", "series": True}
+        path = self.write({"items": [it]})
+        self.assertEqual(queue_runner.retry_spec(path)["items"], [it])
+
+    def test_other_top_level_keys_are_kept(self):
+        path = self.write({"items": [item("a")], "title": "Show"})
+        self.assertEqual(queue_runner.retry_spec(path)["title"], "Show")
+
+    def test_explicit_log_path(self):
+        path = self.write({"items": [item("a"), item("b")]})
+        other = self.dir / "other.log"
+        other.write_text("[10:00:00] DONE: a\n")
+        self.assertEqual([i["name"] for i in queue_runner.retry_spec(path, log_path=other)["items"]], ["b"])
+
+    def test_original_spec_file_is_untouched(self):
+        path = self.write({"items": [item("a")]}, ["[10:00:00] DONE: a"])
+        before = path.read_text()
+        queue_runner.retry_spec(path)
+        self.assertEqual(path.read_text(), before)
+
+    def test_retried_spec_runs_through_the_queue(self):
+        path = self.write({"items": [item("a"), item("b")]}, ["[10:00:00] DONE: a"])
+        rec = Recorder()
+        self.assertTrue(queue_runner.run_spec(queue_runner.retry_spec(path), no_resolver, rec.runner, rec.log))
+        self.assertEqual([c["name"] for c in rec.calls], ["b"])
+
+    def test_log_written_by_the_queue_is_parsed(self):
+        rec = Recorder({"b": False})
+        path = self.write({"items": [item("a"), item("b"), item("c")]})
+
+        def runner(**kw):
+            ok = rec.runner(**kw)
+            if ok:
+                rec.log(f"[10:00:00] DONE: {kw['name']}")
+            return ok
+
+        queue_runner.run_queue([item("a"), item("b"), item("c")], no_resolver, runner, rec.log)
+        (self.dir / "movie-1.log").write_text("\n".join(rec.lines) + "\n")
+        self.assertEqual([i["name"] for i in queue_runner.retry_spec(path)["items"]], ["b"])
+
+
 if __name__ == "__main__":
     unittest.main()

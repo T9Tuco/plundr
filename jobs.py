@@ -105,7 +105,7 @@ def _mtime(path):
         return 0.0
 
 
-def spec_label(spec, text=""):
+def spec_label(spec):
     if isinstance(spec, dict):
         items = spec.get("items")
         if isinstance(items, list):
@@ -157,15 +157,15 @@ def cancel_job(unit, systemctl):
         return False
 
 
-def remove_job(unit, log_dir, is_active=None):
+def remove_job(unit, log_dir, active=None):
     if not valid_unit(unit):
         return False
-    if is_active is not None:
-        try:
-            if is_active(unit):
-                return False
-        except Exception:
+    check = active or is_active
+    try:
+        if check(unit):
             return False
+    except Exception:
+        return False
     base = Path(log_dir)
     removed = False
     for suffix in (".log", ".json"):
@@ -179,11 +179,11 @@ def remove_job(unit, log_dir, is_active=None):
     return removed
 
 
-def clear_finished(log_dir, is_active, keep=10):
-    finished = [j for j in list_jobs(log_dir, is_active) if j["state"] in FINISHED]
+def clear_finished(log_dir, active, keep=10):
+    finished = [j for j in list_jobs(log_dir, active) if j["state"] in FINISHED]
     count = 0
     for job in finished[max(0, keep):]:
-        if remove_job(job["unit"], log_dir, is_active):
+        if remove_job(job["unit"], log_dir, active):
             count += 1
     return count
 
@@ -192,12 +192,23 @@ def run_systemctl(args):
     return subprocess.run(["systemctl", *args], capture_output=True).returncode
 
 
-def active_units(runner=run_systemctl):
-    r = subprocess.run(["systemctl", "list-units", "movie-*", "--state=running,activating", "--no-legend", "--plain"], capture_output=True, text=True) if runner is run_systemctl else runner()
-    out = r.stdout if hasattr(r, "stdout") else r
+def list_running_text():
+    r = subprocess.run(["systemctl", "list-units", "movie-*", "--state=running,activating", "--no-legend", "--plain"], capture_output=True, text=True)
+    return r.stdout
+
+
+def active_units(lister=list_running_text):
     units = set()
+    try:
+        out = lister()
+    except OSError:
+        return units
     for line in (out or "").splitlines():
         parts = line.split()
         if parts:
             units.add(parts[0].removesuffix(".service"))
     return units
+
+
+def is_active(unit):
+    return unit in active_units()

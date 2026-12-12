@@ -489,7 +489,9 @@ def log_label(f):
     when = time.strftime("%d.%m. %H:%M", time.localtime(st.st_mtime))
     lines = text.strip().splitlines()
     last = ANSI.sub("", lines[-1])[:60] if lines else ""
-    state = jobs.job_state(text, active).upper()
+    state = jobs.job_state(text, active)
+    if state == "running":
+        state = "RUNNING"
     return f"{unit}  {when}  {human(st.st_size):>9}  {state:<9}  {last}"
 
 

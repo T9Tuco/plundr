@@ -1,5 +1,6 @@
 import base64
 import codecs
+import http.server
 import json
 import os
 import shlex
@@ -7,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -219,8 +221,17 @@ class YtdlpCommandTest(unittest.TestCase):
         cmd = self.command(lang=None)
         self.assertEqual(cmd[cmd.index("-f") + 1], "bv*+ba/b")
 
-    def test_existing_files_are_overwritten(self):
-        self.assertIn("--force-overwrites", self.command())
+    def test_existing_files_are_not_overwritten_by_default(self):
+        self.assertNotIn("--force-overwrites", self.command())
+
+    def test_overwrite_forces_a_fresh_download(self):
+        cmd = movie.ytdlp_command("yt-dlp", Path("/tmp/x.mp4"), "s", "r", None, True)
+        self.assertIn("--force-overwrites", cmd)
+
+    def test_partial_files_are_used_and_continued(self):
+        cmd = self.command()
+        self.assertIn("--continue", cmd)
+        self.assertNotIn("--no-part", cmd)
 
 
 class CleanInputTest(unittest.TestCase):
@@ -608,6 +619,215 @@ class JobProcessTest(unittest.TestCase):
         self.assertEqual(files, ["Heat (1995).mp4"])
         self.assertNotIn("QUEUE", p.stdout)
         self.assertTrue(kept)
+
+
+class RangeServer:
+    def __init__(self, size=3 * 1024 * 1024, cut_at=1000000, cuts=1):
+        self.data = os.urandom(size)
+        self.cut_at = cut_at
+        self.cuts = cuts
+        self.block_resume = cuts > 0
+        self.requests = []
+        self.full_requests = 0
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                rng = self.headers.get("Range")
+                start = int(rng.split("=")[1].split("-")[0]) if rng else 0
+                outer.requests.append(start)
+                if start > 0 and outer.block_resume:
+                    self.send_response(503)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                if start == 0:
+                    outer.full_requests += 1
+                body = outer.data[start:]
+                self.send_response(206 if rng else 200)
+                self.send_header("Content-Type", "video/mp4")
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Length", str(len(body)))
+                if rng:
+                    self.send_header("Content-Range", f"bytes {start}-{len(outer.data) - 1}/{len(outer.data)}")
+                self.end_headers()
+                try:
+                    if outer.cuts > 0 and start == 0 and outer.full_requests >= 2:
+                        outer.cuts -= 1
+                        self.wfile.write(body[:outer.cut_at])
+                        self.wfile.flush()
+                        self.connection.close()
+                        return
+                    self.wfile.write(body)
+                except OSError:
+                    pass
+
+        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}/clip.mp4"
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread.start()
+
+    def close(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        self.thread.join()
+
+
+def yt_dlp_available():
+    return bool(shutil.which("yt-dlp") or (Path(sys.executable).parent / "yt-dlp").exists())
+
+
+@unittest.skipUnless(yt_dlp_available(), "yt-dlp is not installed")
+class ResumeTest(unittest.TestCase):
+    def setUp(self):
+        self.server = RangeServer()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.server.close()
+        self.tmp.cleanup()
+
+    def run_download(self, **kw):
+        return movie.download({"source": self.server.url}, "http://127.0.0.1/", "Clip (2020)", None, 1, str(self.dir), **kw)
+
+    def names(self):
+        return sorted(p.name for p in self.dir.iterdir())
+
+    def test_interrupted_download_keeps_the_part_file(self):
+        self.assertFalse(self.run_download())
+        self.assertEqual(self.names(), ["Clip (2020).mp4.part"])
+        self.assertEqual((self.dir / "Clip (2020).mp4.part").stat().st_size, self.server.cut_at)
+
+    def test_retry_resumes_with_a_range_request_and_yields_identical_bytes(self):
+        self.assertFalse(self.run_download())
+        self.server.block_resume = False
+        self.assertTrue(self.run_download())
+        self.assertIn(self.server.cut_at, self.server.requests)
+        self.assertEqual((self.dir / "Clip (2020).mp4").read_bytes(), self.server.data)
+
+    def test_success_leaves_no_partials(self):
+        self.run_download()
+        self.server.block_resume = False
+        self.run_download()
+        self.assertEqual(self.names(), ["Clip (2020).mp4"])
+
+    def test_uninterrupted_download_leaves_only_the_file(self):
+        self.server.cuts = 0
+        self.server.block_resume = False
+        self.assertTrue(self.run_download())
+        self.assertEqual(self.names(), ["Clip (2020).mp4"])
+        self.assertEqual(self.server.requests, [0, 0])
+
+    def test_discard_partials_starts_from_zero(self):
+        self.assertFalse(self.run_download())
+        self.server.block_resume = False
+        before = len(self.server.requests)
+        self.assertTrue(self.run_download(discard_partials=True))
+        self.assertEqual(set(self.server.requests[before:]), {0})
+        self.assertEqual((self.dir / "Clip (2020).mp4").read_bytes(), self.server.data)
+
+    def test_overwrite_restarts_instead_of_resuming(self):
+        self.assertFalse(self.run_download())
+        self.server.block_resume = False
+        before = len(self.server.requests)
+        self.assertTrue(self.run_download(overwrite=True))
+        self.assertEqual(set(self.server.requests[before:]), {0})
+
+    def test_finished_file_is_not_downloaded_again(self):
+        self.server.cuts = 0
+        self.server.block_resume = False
+        self.assertTrue(self.run_download())
+        before = list(self.server.requests)
+        self.assertTrue(self.run_download())
+        self.assertEqual(self.server.requests, before)
+
+    def test_finished_file_is_not_replaced_silently(self):
+        final = self.dir / "Clip (2020).mp4"
+        final.write_bytes(b"mine")
+        self.assertTrue(self.run_download())
+        self.assertEqual(final.read_bytes(), b"mine")
+        self.assertEqual(self.server.requests, [])
+
+    def test_overwrite_replaces_a_finished_file(self):
+        self.server.cuts = 0
+        self.server.block_resume = False
+        final = self.dir / "Clip (2020).mp4"
+        final.write_bytes(b"old")
+        self.assertTrue(self.run_download(overwrite=True))
+        self.assertEqual(final.read_bytes(), self.server.data)
+
+
+class AlreadyDownloadedTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.calls = []
+        self.run_cmd = movie.run_cmd
+        self.popen = movie.subprocess.Popen
+        movie.run_cmd = lambda cmd: self.calls.append(cmd) or self.rc
+        movie.subprocess.Popen = lambda *a, **k: self.fail("no transfer expected")
+        self.rc = 0
+        (self.dir / "a.mp4").write_text("done")
+
+    def tearDown(self):
+        movie.run_cmd = self.run_cmd
+        movie.subprocess.Popen = self.popen
+        self.tmp.cleanup()
+
+    def test_existing_file_skips_the_transfer_but_copies(self):
+        self.assertTrue(movie.download({"source": "x"}, "r", "a", None, 2, str(self.dir), test=True))
+        self.assertEqual(len(self.calls), 2)
+        self.assertTrue((self.dir / "a.mp4").exists())
+
+    def test_retry_after_failed_scp_only_copies(self):
+        self.rc = 1
+        self.assertFalse(movie.download({"source": "x"}, "r", "a", None, 0, str(self.dir), test=True))
+        self.assertTrue((self.dir / "a.mp4").exists())
+        self.rc = 0
+        self.calls.clear()
+        self.assertTrue(movie.download({"source": "x"}, "r", "a", None, 0, str(self.dir), test=True))
+        self.assertEqual(len(self.calls), 2)
+        self.assertFalse((self.dir / "a.mp4").exists())
+
+    def test_local_only_mode_just_succeeds(self):
+        self.assertTrue(movie.download({"source": "x"}, "r", "a", None, 1, str(self.dir)))
+        self.assertEqual(self.calls, [])
+
+    def test_log_says_already_downloaded(self):
+        lines = []
+        old = movie.log
+        movie.log = lines.append
+        try:
+            movie.download({"source": "x"}, "r", "a", None, 1, str(self.dir))
+        finally:
+            movie.log = old
+        self.assertTrue(any(l.startswith("already downloaded") for l in lines))
+        self.assertIn("DONE: a", lines)
+
+    def test_discard_partials_removes_fragments_but_not_the_finished_file(self):
+        for n in ("a.f137.mp4.part", "a.mp4.part", "a.mp4.ytdl", "other.mp4.part"):
+            (self.dir / n).write_text("x")
+        movie.download({"source": "x"}, "r", "a", None, 1, str(self.dir), discard_partials=True)
+        self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["a.mp4", "other.mp4.part"])
+
+    def test_partials_stay_without_the_discard_flag(self):
+        (self.dir / "a.mp4.part").write_text("x")
+        movie.download({"source": "x"}, "r", "a", None, 1, str(self.dir))
+        self.assertTrue((self.dir / "a.mp4.part").exists())
+
+
+class RemovePartialsKeepTest(unittest.TestCase):
+    def test_keep_protects_one_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            (d / "M.mp4").write_text("x")
+            (d / "M.mp4.part").write_text("x")
+            movie.remove_partials(d, "M", 0, keep=d / "M.mp4")
+            self.assertEqual(sorted(p.name for p in d.iterdir()), ["M.mp4"])
 
 
 if __name__ == "__main__":

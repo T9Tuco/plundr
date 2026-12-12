@@ -263,17 +263,19 @@ def copy_remote(out, name, host, test=False, subdir=None, series=False):
     return True
 
 
-def ytdlp_command(ytdlp, out, source, referer, lang):
+def ytdlp_command(ytdlp, out, source, referer, lang, overwrite=False):
     fmt = f"bv*+ba[language={lang}]/bv*+ba/b" if lang else "bv*+ba/b"
     template = "download:PRG %(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress.downloaded_bytes)s"
-    return [
-        ytdlp, "--newline", "--no-colors", "--no-part", "--force-overwrites", "--referer", referer,
-        "--progress-template", template,
+    cmd = [ytdlp, "--newline", "--no-colors", "--continue"]
+    if overwrite:
+        cmd.append("--force-overwrites")
+    return cmd + [
+        "--referer", referer, "--progress-template", template,
         "-f", fmt, "--merge-output-format", "mp4", "-o", str(out).replace("%", "%%"), "--", source,
     ]
 
 
-def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=False, subdir=None, series=False):
+def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=False, subdir=None, series=False, overwrite=False, discard_partials=False):
     try:
         subdir = queue_runner.validate_subdir(subdir)
     except ValueError as e:
@@ -285,19 +287,23 @@ def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=
         return False
     local.mkdir(parents=True, exist_ok=True)
     out = local / f"{name}.mp4"
+    t0 = time.time()
+    if discard_partials:
+        remove_partials(local, name, 0, keep=out)
+    if out.exists() and not overwrite:
+        log(f"already downloaded: {out}")
+        return finish(out, name, mode, host, test, t0, subdir, series)
     if test:
         log("TEST MODE: generating a small clip instead of downloading")
-        t0 = time.time()
         gen = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=duration=8:size=320x240:rate=15", "-f", "lavfi", "-i", "sine=duration=8", "-c:v", "libx264", "-c:a", "aac", "-shortest", str(out)], capture_output=True, text=True)
         if gen.returncode != 0 or not out.exists():
             log(f"ERROR: ffmpeg failed: {gen.stderr.strip()}")
             return False
         return finish(out, name, mode, host, test, t0, subdir, series)
     ytdlp = shutil.which("yt-dlp") or str(Path(sys.executable).parent / "yt-dlp")
-    cmd = ytdlp_command(ytdlp, out, data["source"], referer, lang)
+    cmd = ytdlp_command(ytdlp, out, data["source"], referer, lang, overwrite)
     log(f"audio: {lang or 'default'}  ->  {out}")
     log("starting yt-dlp (Ctrl+C to cancel)")
-    t0 = time.time()
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     last = 0.0
     inline = False
@@ -329,14 +335,12 @@ def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=
         proc.terminate()
         proc.wait()
         print()
-        log("cancelled")
-        remove_partials(local, name, t0)
+        log("cancelled, partial files kept so a retry can resume")
         raise
     if inline:
         print()
     if rc != 0 or not out.exists():
-        log(f"ERROR: yt-dlp exited with code {rc}")
-        remove_partials(local, name, t0)
+        log(f"ERROR: yt-dlp exited with code {rc}, partial files kept so a retry can resume")
         return False
     return finish(out, name, mode, host, test, t0, subdir, series)
 
@@ -345,10 +349,10 @@ def resolve_item(item):
     raise ResolveError("resolver not wired yet")
 
 
-def remove_partials(local, name, since):
+def remove_partials(local, name, since, keep=None):
     pattern = re.compile(re.escape(name) + r"(\.f(?=[\w-]*\d)[\w-]+)?\.(mp4|m4a|webm|part|ytdl)(\.part|\.ytdl)?")
     for f in local.iterdir():
-        if f.is_file() and pattern.fullmatch(f.name) and f.stat().st_mtime >= since - 5:
+        if f.is_file() and f != keep and pattern.fullmatch(f.name) and f.stat().st_mtime >= since - 5:
             f.unlink()
 
 

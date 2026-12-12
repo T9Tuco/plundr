@@ -18,7 +18,7 @@ import urllib.request
 from pathlib import Path
 
 import hosters
-import queue_runner
+import jobs
 import theme
 
 try:
@@ -489,13 +489,8 @@ def log_label(f):
     when = time.strftime("%d.%m. %H:%M", time.localtime(st.st_mtime))
     lines = text.strip().splitlines()
     last = ANSI.sub("", lines[-1])[:60] if lines else ""
-    if active:
-        state = "RUNNING"
-    elif "DONE:" in text:
-        state = "done"
-    else:
-        state = "failed"
-    return f"{unit}  {when}  {human(st.st_size):>9}  {state:<7}  {last}"
+    state = jobs.job_state(text, active).upper()
+    return f"{unit}  {when}  {human(st.st_size):>9}  {state:<9}  {last}"
 
 
 def open_log(f):
@@ -552,22 +547,112 @@ def view_logs():
 
 
 def running_jobs_text():
-    r = subprocess.run(["systemctl", "list-units", "movie-*", "--state=running", "--no-legend", "--plain"], capture_output=True, text=True)
-    units = [l.split()[0].removesuffix(".service") for l in r.stdout.splitlines() if l.strip()]
+    units = sorted(jobs.active_units())
     if not units:
         return "" if shutil.which("ffmpeg") else "WARNING: ffmpeg is missing"
     last = ""
-    try:
-        with open(Path(LOG_DIR) / f"{units[-1]}.log", "rb") as fh:
-            fh.seek(0, 2)
-            fh.seek(max(0, fh.tell() - 4096))
-            for line in fh.read().decode("utf-8", "replace").splitlines():
-                if "progress" in line:
-                    last = line.split("progress", 1)[1].strip()
-    except OSError:
-        pass
+    text = jobs.read_tail(Path(LOG_DIR) / f"{units[-1]}.log", 4096)
+    for line in (text or "").splitlines():
+        if "progress" in line:
+            last = line.split("progress", 1)[1].strip()
     count = f"{len(units)} download{'s' if len(units) > 1 else ''} running"
     return f"{count}   {last}" if last else count
+
+
+def retry_job(unit):
+    spec = jobs.spec_for_retry(LOG_DIR, unit)
+    if spec is None:
+        return None
+    try:
+        import queue_runner
+        build = getattr(queue_runner, "retry_spec", None)
+    except ImportError:
+        build = None
+    if build is not None:
+        try:
+            spec = build(LOG_DIR, unit, spec)
+        except TypeError:
+            spec = build(spec)
+    if not spec:
+        return None
+    return start_background(spec)
+
+
+def job_row(j):
+    pct = f"{j['percent']:5.1f}%" if j["percent"] is not None else "     -"
+    when = time.strftime("%d.%m. %H:%M", time.localtime(j["mtime"])) if j["mtime"] else "-"
+    return f"{j['state'].upper():<9} {pct}  {when}  {j['label'][:48]}"
+
+
+def job_actions(j):
+    acts = ["View log"]
+    if j["state"] == "running":
+        acts += ["Follow live", "Cancel"]
+    else:
+        if j["state"] in ("failed", "partial", "cancelled"):
+            acts.append("Retry")
+        acts.append("Remove")
+    return acts + ["Back"]
+
+
+def job_menu(unit):
+    while True:
+        found = [j for j in jobs.list_jobs(LOG_DIR, jobs.is_active) if j["unit"] == unit]
+        if not found:
+            theme.screen("Job")
+            theme.info(["this job no longer exists"])
+            theme.pause()
+            return
+        j = found[0]
+        theme.screen("Job")
+        theme.info([unit, f"{j['state']}  {j['label']}"])
+        acts = job_actions(j)
+        try:
+            act = acts[choose("What now?", acts)]
+        except GoBack:
+            return
+        if act == "View log":
+            open_log(j["log"])
+        elif act == "Follow live":
+            follow_log(j["log"])
+        elif act == "Cancel":
+            ok = jobs.cancel_job(unit, jobs.run_systemctl)
+            theme.info(["cancelled the job" if ok else "could not cancel the job"])
+            theme.pause()
+        elif act == "Retry":
+            new = retry_job(unit)
+            theme.info([f"started {new.name}" if new else "could not retry this job"])
+            theme.pause()
+        elif act == "Remove":
+            ok = jobs.remove_job(unit, LOG_DIR)
+            theme.info(["removed the job" if ok else "could not remove the job"])
+            theme.pause()
+            if ok:
+                return
+        else:
+            return
+
+
+def view_jobs():
+    while True:
+        found = jobs.list_jobs(LOG_DIR, jobs.is_active)
+        theme.screen("Jobs")
+        if not found:
+            theme.info(["no jobs yet"])
+            theme.pause()
+            return
+        try:
+            idx = choose("Select a job (newest first)", [job_row(j) for j in found] + ["Clear finished (keep newest 10)", "Back"])
+        except GoBack:
+            return
+        if idx == len(found):
+            n = jobs.clear_finished(LOG_DIR, jobs.is_active, 10)
+            theme.info([f"removed {n} finished job{'s' if n != 1 else ''}"])
+            theme.pause()
+        elif idx == len(found) + 1:
+            return
+        else:
+            job_menu(found[idx]["unit"])
 
 
 def stop_job(signum, frame):
@@ -603,14 +688,16 @@ def main():
         try:
             theme.screen("Main menu")
             try:
-                pick = choose("What would you like to do?", ["New download", "Logs", "Change local folder", "Quit"], esc="quit")
+                pick = choose("What would you like to do?", ["New download", "Jobs", "Logs", "Change local folder", "Quit"], esc="quit")
             except (GoBack, KeyboardInterrupt):
                 return
             if pick == 0:
                 new_download(local_dir, host)
             elif pick == 1:
-                view_logs()
+                view_jobs()
             elif pick == 2:
+                view_logs()
+            elif pick == 3:
                 theme.screen("Local folder")
                 local_dir = valid_folder(ask("Local folder", local_dir), local_dir)
             else:
@@ -623,7 +710,7 @@ def main():
         except KeyboardInterrupt:
             if not theme.enabled:
                 print()
-                log("back to menu (Ctrl+D or choose 4 to quit)")
+                log("back to menu (Ctrl+D or choose 5 to quit)")
         except Exception as e:
             if theme.enabled:
                 theme.screen("Error")

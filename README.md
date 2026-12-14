@@ -14,9 +14,13 @@ plundr does the redirect dance for you, pulls the stream down with yt-dlp and sh
 * knows six hosters: VOE, Doodstream, Filemoon, Luluvdo, Vidmoly and Vidoza
 * walks the redirects, unscrambles the player payload and finds the real stream
 * offers the audio tracks when the stream has several
+* downloads series: paste a series page, pick `all`, `s1`, `s1e2-4` or a mix, and every episode lands in `Show (2020)/Season 01/Show (2020) S01E02 - Title.mp4` where Jellyfin finds it
+* takes several links at once and works them off one after another in a single queue
+* tries the next hoster on its own when one fails, in the order VOE, Vidoza, Filemoon, Vidmoly, Luluvdo, Doodstream, and never silently switches the language
 * downloads in the background as its own systemd unit, so closing the terminal does not kill the job
+* resumes interrupted downloads and retries failed jobs, or only the failed episodes of a queue
 * copies the finished file to your Jellyfin folder over scp, keeps it local, or does both
-* shows running downloads live under the logo and keeps one log per job, readable from the menu
+* has a jobs screen with progress, cancel, retry and cleanup, plus one log per job, readable from the menu
 * has a dry run host that makes a tiny clip, so you can test the whole chain without downloading a movie
 
 ## the menus
@@ -43,6 +47,10 @@ the interface is plain ANSI escape codes on the alternate screen, no curses. the
 * `movie.py` link handling, download, copy, jobs, menus
 * `theme.py` screens, keys, animations, progress bar, spinner
 * `hosters.py` the extractors for every hoster except VOE, which `movie.py` decodes itself
+* `fallback.py` hoster ranking and the try-the-next-one logic
+* `series.py` series pages, episode selection and Jellyfin names
+* `queue_runner.py` queue jobs, subfolders and retry specs
+* `jobs.py` job states, progress, cancel and cleanup
 * `skull.py` the renderers for skull, bones and lettering
 * `tools/render_logo.py` regenerates `assets/logo.png`
 
@@ -68,18 +76,19 @@ plundr
 `install.sh` links `plundr` and `movie` into `/usr/local/bin`.
 
 ## use it
-choose new download, paste a link, pick a hoster, check the file name (add the year so Jellyfin finds it, like `Movie (2004)`), pick the audio track and the destination: the Jellyfin folder, local only, or both. then you are back in the menu and the download runs on its own. `plundr --resolve <link>` only prints the title and audio tracks of a link.
+choose new download, paste a link (or several, separated by spaces), pick a hoster or `Automatic`, check the file name (add the year so Jellyfin finds it, like `Movie (2004)`), pick the audio track and the destination: the Jellyfin folder, local only, or both. then you are back in the menu and the download runs on its own. `plundr --resolve <link>` only prints the title and audio tracks of a link.
 
 ## dry run
-type `movie.test` instead of a link and plundr pretends to be a site: two hosters, two audio tracks and an eight second clip made by ffmpeg. the clip goes to a test folder next to your library, never into it. use it to check the whole chain from the menu to the copy.
+type `movie.test` instead of a link and plundr pretends to be a site: two hosters, two audio tracks and an eight second clip made by ffmpeg. `series.test` does the same for a series with two seasons and five episodes. the clips go to test folders next to your library (`movies-test` and `tv-test`), never into it. use them to check the whole chain from the menu to the copy.
 
 ## configure
 the settings sit at the top of `movie.py`.
 
 * `LOCAL_DIR` is where downloads land first
 * `HDD_MOUNT` is a mount point that has to be mounted before anything is written below it
-* `REMOTE_HOST` and `REMOTE_DIR` are the media server and its movie folder
-* `REMOTE_TEST_DIR` is the folder used by the dry run
+* `REMOTE_HOST`, `REMOTE_DIR` and `REMOTE_SERIES_DIR` are the media server and its movie and series folders
+* `REMOTE_TEST_DIR` and `REMOTE_SERIES_TEST_DIR` are the folders used by the dry runs
+* `HOSTER_RANKING` is the order in which hosters are tried
 * `LOG_DIR` holds one log per job, named after its systemd unit
 
 `NO_COLOR=1` gives plain text, `MOVIE_NOANIM=1` skips the animations, `TERM=dumb` gets plain text too. when the terminal is closed or killed, plundr puts it back the way it found it.
@@ -88,7 +97,7 @@ the settings sit at the top of `movie.py`.
 ```
 python3 -m unittest discover -s tests
 ```
-the tests cover decoding, redirects, page parsing, file names, the yt-dlp command, jobs, cleanup, keys, layout and the renderers. the dry run download test needs ffmpeg.
+the tests cover decoding, redirects, page parsing, hosters, fallback, series, queues, jobs, file names, the yt-dlp command, keys, layout and the renderers. a small fake streaming site in `tests/fakesite.py` serves movie and series pages in the VOE format on 127.0.0.1, so the whole chain including a real yt-dlp download runs without touching the internet. those tests need ffmpeg.
 
 ## the logo in plain text
 ```

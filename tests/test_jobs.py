@@ -36,10 +36,7 @@ class StateTest(unittest.TestCase):
         self.assertEqual(jobs.job_state(PROG, False), "failed")
 
     def test_cancelled(self):
-        self.assertEqual(jobs.job_state(PROG + "job cancelled\n", False), "cancelled")
-
-    def test_cancelled_uppercase(self):
-        self.assertEqual(jobs.job_state("CANCELLED by user\n", False), "cancelled")
+        self.assertEqual(jobs.job_state(PROG + "[10:00:09] cancelled, partial files kept so a retry can resume\n", False), "cancelled")
 
     def test_queue_all_ok(self):
         text = "[1/2] a\nDONE: a\n[2/2] b\nDONE: b\nQUEUE DONE: 2 ok, 0 failed\n"
@@ -360,6 +357,40 @@ class ActionTest(DirCase):
         self.assertEqual(jobs.active_units(boom), set())
 
 
+class CancelledDetectionTest(unittest.TestCase):
+    def test_a_title_with_the_word_is_not_a_cancel(self):
+        text = "[10:00:00] [1/2] Cancelled (2020)\n[10:00:01] DONE: Cancelled (2020)\n[10:00:02] [2/2] B\n[10:00:03] ERROR: x\n[10:00:04] QUEUE DONE: 1 ok, 1 failed\n"
+        self.assertEqual(jobs.job_state(text, False), "partial")
+
+    def test_an_error_message_with_the_word_is_not_a_cancel(self):
+        self.assertEqual(jobs.job_state("[10:00:00] ERROR: request cancelled by peer\n", False), "failed")
+
+    def test_real_cancel_lines_still_count(self):
+        self.assertEqual(jobs.job_state("[10:00:00] cancelled\n", False), "cancelled")
+        self.assertEqual(jobs.job_state("[10:00:00] QUEUE CANCELLED: 1 ok, 0 failed, 3 not started\n", False), "cancelled")
+
+
+class ActiveCheckerTest(unittest.TestCase):
+    def test_one_listing_serves_every_unit(self):
+        calls = []
+
+        def lister():
+            calls.append(1)
+            return "movie-a.service loaded active running x\n"
+
+        check = jobs.active_checker(lister)
+        self.assertTrue(check("movie-a"))
+        self.assertFalse(check("movie-b"))
+        self.assertEqual(len(calls), 1)
+
+    def test_a_failing_systemctl_means_everything_counts_as_running(self):
+        def lister():
+            raise OSError("systemctl failed")
+
+        check = jobs.active_checker(lister)
+        self.assertTrue(check("movie-a"))
+
+
 class MovieCase(DirCase):
     def setUp(self):
         super().setUp()
@@ -454,7 +485,7 @@ class MovieViewTest(MovieCase):
         u = self.make(PROG, {"name": "Film"})
         picks = [2, 3]
         calls = []
-        with mock.patch.object(jobs, "is_active", lambda x: True), mock.patch.object(jobs, "run_systemctl", lambda a: calls.append(a) or 0), mock.patch.object(movie, "choose", lambda *a, **k: picks.pop(0)), mock.patch.object(theme, "pause"), mock.patch.object(theme, "screen"), mock.patch.object(theme, "info") as info:
+        with mock.patch.object(jobs, "active_checker", lambda *a, **k: (lambda x: True)), mock.patch.object(jobs, "run_systemctl", lambda a: calls.append(a) or 0), mock.patch.object(movie, "choose", lambda *a, **k: picks.pop(0)), mock.patch.object(theme, "pause"), mock.patch.object(theme, "screen"), mock.patch.object(theme, "info") as info:
             movie.job_menu(u)
         self.assertEqual(calls, [["stop", u]])
         info.assert_any_call(["cancelled the job"])

@@ -26,11 +26,14 @@ def _lines(text):
     return out
 
 
+CANCELLED = re.compile(r"^\s*(?:\[[\d:]+\]\s*)?(?:QUEUE CANCELLED|cancelled)\b", re.M)
+
+
 def job_state(log_text, active):
     if active:
         return "running"
     text = log_text or ""
-    if "cancelled" in text.lower():
+    if CANCELLED.search(text):
         return "cancelled"
     queue = None
     for m in QUEUE_DONE.finditer(text):
@@ -194,14 +197,26 @@ def run_systemctl(args):
 
 def list_running_text():
     r = subprocess.run(["systemctl", "list-units", "movie-*", "--state=running,activating", "--no-legend", "--plain"], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise OSError("systemctl failed")
     return r.stdout
 
 
-def active_units(lister=None):
+def active_checker(lister=None):
+    try:
+        units = active_units(lister, strict=True)
+    except OSError:
+        return lambda unit: True
+    return units.__contains__
+
+
+def active_units(lister=None, strict=False):
     units = set()
     try:
         out = (lister or list_running_text)()
     except OSError:
+        if strict:
+            raise
         return units
     for line in (out or "").splitlines():
         parts = line.split()

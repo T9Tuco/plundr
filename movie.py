@@ -763,7 +763,7 @@ def job_actions(j):
 
 def job_menu(unit):
     while True:
-        found = [j for j in jobs.list_jobs(LOG_DIR, jobs.is_active) if j["unit"] == unit]
+        found = [j for j in jobs.list_jobs(LOG_DIR, jobs.active_checker()) if j["unit"] == unit]
         if not found:
             theme.screen("Job")
             theme.info(["this job no longer exists"])
@@ -801,7 +801,7 @@ def job_menu(unit):
 
 def view_jobs():
     while True:
-        found = jobs.list_jobs(LOG_DIR, jobs.is_active)
+        found = jobs.list_jobs(LOG_DIR, jobs.active_checker())
         theme.screen("Jobs")
         if not found:
             theme.info(["no jobs yet"])
@@ -812,7 +812,7 @@ def view_jobs():
         except GoBack:
             return
         if idx == len(found):
-            n = jobs.clear_finished(LOG_DIR, jobs.is_active, 10)
+            n = jobs.clear_finished(LOG_DIR, jobs.active_checker(), 10)
             theme.info([f"removed {n} finished job{'s' if n != 1 else ''}"])
             theme.pause()
         elif idx == len(found) + 1:

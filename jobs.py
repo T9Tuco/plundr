@@ -197,10 +197,10 @@ def list_running_text():
     return r.stdout
 
 
-def active_units(lister=list_running_text):
+def active_units(lister=None):
     units = set()
     try:
-        out = lister()
+        out = (lister or list_running_text)()
     except OSError:
         return units
     for line in (out or "").splitlines():

@@ -562,20 +562,10 @@ def running_jobs_text():
 
 
 def retry_job(unit):
-    spec = jobs.spec_for_retry(LOG_DIR, unit)
-    if spec is None:
+    if jobs.spec_for_retry(LOG_DIR, unit) is None:
         return None
-    try:
-        import queue_runner
-        build = getattr(queue_runner, "retry_spec", None)
-    except ImportError:
-        build = None
-    if build is not None:
-        try:
-            spec = build(LOG_DIR, unit, spec)
-        except TypeError:
-            spec = build(spec)
-    if not spec:
+    spec = queue_runner.retry_spec(Path(LOG_DIR) / f"{unit}.json")
+    if not spec or ("items" in spec and not spec["items"]):
         return None
     return start_background(spec)
 

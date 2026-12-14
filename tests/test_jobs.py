@@ -384,19 +384,16 @@ class MovieRetryTest(MovieCase):
             self.assertIsNone(movie.retry_job(u))
         sb.assert_not_called()
 
-    def test_retry_uses_queue_runner(self):
-        u = self.make("ERROR\n", {"items": [1, 2]})
-        fake = mock.Mock()
-        fake.retry_spec = lambda log_dir, unit, spec: {"items": [2]}
-        with mock.patch.dict(sys.modules, {"queue_runner": fake}), mock.patch.object(movie, "start_background", return_value=Path("n.log")) as sb:
+    def test_retry_keeps_only_unfinished_items(self):
+        items = [{"name": "A"}, {"name": "B"}, {"name": "C"}]
+        u = self.make("DONE: A\nERROR: boom\n", {"items": items})
+        with mock.patch.object(movie, "start_background", return_value=Path("n.log")) as sb:
             movie.retry_job(u)
-        sb.assert_called_once_with({"items": [2]})
+        sb.assert_called_once_with({"items": [{"name": "B"}, {"name": "C"}]})
 
     def test_retry_nothing_to_retry(self):
-        u = self.make("ERROR\n", {"items": [1]})
-        fake = mock.Mock()
-        fake.retry_spec = lambda log_dir, unit, spec: None
-        with mock.patch.dict(sys.modules, {"queue_runner": fake}), mock.patch.object(movie, "start_background") as sb:
+        u = self.make("DONE: A\nQUEUE DONE: 1 ok, 0 failed\n", {"items": [{"name": "A"}]})
+        with mock.patch.object(movie, "start_background") as sb:
             self.assertIsNone(movie.retry_job(u))
         sb.assert_not_called()
 

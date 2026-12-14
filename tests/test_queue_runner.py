@@ -162,6 +162,12 @@ class ResolveAtRunTimeTest(unittest.TestCase):
         queue_runner.run_queue([{"name": "a", "url": "u", "kind": "page"}, {"name": "b", "url": "u", "kind": "embed"}], resolver, lambda **kw: events.append("run " + kw["name"]) or True, lambda m: None)
         self.assertEqual(events, ["resolve a", "run a", "resolve b", "run b"])
 
+    def test_resolver_only_keys_never_reach_the_runner(self):
+        seen = []
+        item = {"name": "a", "url": "u", "kind": "page", "lang_label": "Deutsch", "lang": None}
+        queue_runner.run_queue([item], lambda it: ({"source": "s"}, "r"), lambda **kw: seen.append(kw) or True, lambda m: None)
+        self.assertEqual(sorted(seen[0]), ["data", "lang", "name", "referer"])
+
     def test_resolve_error_fails_only_that_item(self):
         def resolver(it):
             if it["name"] == "a":

@@ -5,7 +5,7 @@ from pathlib import Path
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 DONE_LINE = re.compile(r"^(?:\[\d\d:\d\d:\d\d\] )?DONE: (.*)$")
 RESOLVE_KINDS = ("embed", "page")
-RESOLVE_ONLY_KEYS = ("url", "kind")
+RESOLVE_ONLY_KEYS = ("url", "kind", "lang_label")
 
 
 class Cancelled(Exception):

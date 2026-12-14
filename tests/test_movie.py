@@ -545,10 +545,6 @@ class SubdirDownloadTest(unittest.TestCase):
 
 
 class JobEntryTest(unittest.TestCase):
-    def test_resolve_item_stub_raises(self):
-        with self.assertRaises(movie.ResolveError):
-            movie.resolve_item({"url": "u", "kind": "page"})
-
     def test_cancel_is_reraised_from_download(self):
         class Boom:
             def __iter__(self):
@@ -606,11 +602,11 @@ class JobProcessTest(unittest.TestCase):
         self.assertEqual(files, ["b.mp4"])
         self.assertIn("QUEUE DONE: 1 ok, 1 failed", p.stdout)
 
-    def test_unwired_resolver_fails_the_item(self):
-        spec = {"items": [{"name": "a", "url": "https://x/1", "kind": "page", "lang": None, "mode": 1, "local_dir": "@@", "test": True}, self.entry("b")]}
+    def test_unresolvable_item_fails_but_the_rest_runs(self):
+        spec = {"items": [{"name": "a", "url": "http://127.0.0.1:9/x", "kind": "page", "lang": None, "mode": 1, "local_dir": "@@", "test": True}, self.entry("b")]}
         p, files, _ = self.run_job(spec)
         self.assertEqual(p.returncode, 1)
-        self.assertIn("resolver not wired yet", p.stdout)
+        self.assertIn("ERROR:", p.stdout)
         self.assertEqual(files, ["b.mp4"])
 
     def test_single_spec_still_works(self):

@@ -17,8 +17,11 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+import fallback
 import hosters
 import jobs
+import queue_runner
+import series
 import theme
 
 try:
@@ -33,6 +36,8 @@ LOG_DIR = "/root/voedl/logs"
 REMOTE_HOST = "192.168.68.102"
 REMOTE_TEST_DIR = "/mnt/hdd-storage/media/movies-test"
 TEST_HOST = "movie.test"
+TEST_SERIES_HOST = "series.test"
+HOSTER_RANKING = fallback.DEFAULT_RANKING
 REMOTE_DIR = "/mnt/hdd-storage/media/movies"
 REMOTE_SERIES_DIR = "/mnt/hdd-storage/media/tv"
 REMOTE_SERIES_TEST_DIR = "/mnt/hdd-storage/media/tv-test"
@@ -114,10 +119,13 @@ def resolve(url, opener=None):
     raise ResolveError("too many redirects")
 
 
-def parse_site(url):
-    opener, jar = new_opener()
-    log(f"loading page {url}")
-    final, page = fetch(opener, url)
+def parse_site(url, prefetched=None):
+    if prefetched:
+        opener, jar, final, page = prefetched
+    else:
+        opener, jar = new_opener()
+        log(f"loading page {url}")
+        final, page = fetch(opener, url)
     base = re.match(r"https?://[^/]+", final).group(0)
     csrf = re.search(r'name="csrf-token" content="([^"]+)"', page)
     title = re.search(r"<title>([^<]+)</title>", page)
@@ -346,7 +354,26 @@ def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=
 
 
 def resolve_item(item):
-    raise ResolveError("resolver not wired yet")
+    url = item["url"]
+    if item["kind"] == "embed":
+        data = resolve(url)
+        return data, player_referer(data, re.match(r"https?://[^/]+", url).group(0) + "/")
+    return auto_resolve(parse_site(url), item.get("lang_label"))
+
+
+def auto_resolve(site, lang):
+    entries = fallback.order_entries(site["entries"], lang, HOSTER_RANKING)
+
+    def attempt(entry):
+        link = mint_link(site, entry)
+        return resolve(link, site["opener"])
+
+    def failed(entry, error):
+        log(f"  {entry['host']} did not work: {str(error)[:80]}, trying the next one")
+
+    entry, data = fallback.first_working(entries, attempt, failed, catch=(ResolveError, OSError, ValueError))
+    log(f"using {entry['host']} ({entry['lang']})")
+    return data, player_referer(data, site["page"])
 
 
 def remove_partials(local, name, since, keep=None):
@@ -390,6 +417,8 @@ def classify_link(url):
     host = parsed.hostname or ""
     if host == TEST_HOST:
         return "test"
+    if host == TEST_SERIES_HOST:
+        return "test-series"
     if parsed.scheme not in ("http", "https") or not host:
         return None
     if re.search(r"/(e|embed|embed-[a-z0-9]+)(/|\.|$)", parsed.path) or hosters.identify(host):
@@ -407,12 +436,152 @@ def title_to_name(title):
     return re.sub(r"\.(mp4|mkv|webm|avi|mov|m4v)$", "", title, flags=re.I)
 
 
+def test_series_page():
+    rows = {1: ["Pilot", "Second Day", "Third Wave"], 2: ["Return", "Finale"]}
+    seasons = "".join(
+        f'<div class="season" data-season="{n}"><h2>Season {n}</h2><ul>'
+        + "".join(f'<li><a class="episode" data-ep="{i}" href="/serie/little-show/staffel-{n}/episode-{i}">{t}</a></li>' for i, t in enumerate(titles, 1))
+        + "</ul></div>"
+        for n, titles in rows.items()
+    )
+    return f'<html><head><title>Little Show (2020) - Stream</title></head><body><h1 class="series-title">Little Show</h1><span class="series-year">2020</span>{seasons}</body></html>'
+
+
+def ask_selection(show):
+    for _ in range(3):
+        text = ask("Which episodes?", "all", "all, s1, s1-2, s1e3, s1e2-4 or a mix like s1e1-2, s2")
+        try:
+            return series.parse_selection(text, show["seasons"])
+        except ValueError as e:
+            theme.out("  " + theme.c(theme.RED, str(e), True))
+    raise ResolveError("no valid episode selection")
+
+
+def series_download(local_dir, host, show, first_page_url, prefetched, test):
+    theme.screen("Series")
+    total = sum(len(v) for v in show["seasons"].values())
+    theme.info([show["name"] + (f" ({show['year']})" if show["year"] else ""), f"{len(show['seasons'])} seasons, {total} episodes"])
+    theme.out()
+    selection = ask_selection(show)
+    chosen = series.plan(show, selection)
+    theme.screen("Series")
+    theme.info(series.summary_lines(show, selection))
+    theme.out()
+    show_name = safe_name(ask("Show name", show["name"], "used for the folder and the file names"))
+    label = None
+    if not test:
+        with theme.Spinner("Checking languages"):
+            probe = parse_site(chosen[0]["url"])
+        langs = fallback.available_langs(probe["entries"])
+        if len(langs) > 1:
+            theme.screen("Language")
+            label = langs[choose("Which language?", langs)]
+        elif langs:
+            label = langs[0]
+    theme.screen("Destination")
+    mode = choose("Where should it go?", [f"{'Test folder' if test else 'TV folder'} ({host})", f"Local only ({local_dir})", "Both"])
+    base = str(Path(local_dir).resolve())
+    items = []
+    for ep in chosen:
+        name = series.episode_name(show_name, show["year"], ep["season"], ep["episode"], next(e["title"] for e in show["seasons"][ep["season"]] if e["episode"] == ep["episode"]))
+        item = {"name": name, "subdir": series.episode_subdir(show_name, show["year"], ep["season"]), "series": True, "lang": None, "mode": mode, "local_dir": base, "host": host, "test": test}
+        if test:
+            item.update({"data": {"source": "test://clip"}, "referer": f"https://{TEST_SERIES_HOST}/"})
+        else:
+            item.update({"kind": "page", "url": ep["url"], "lang_label": label})
+        items.append(item)
+    start_queue(items)
+
+
+def start_queue(items):
+    logfile = start_background({"items": items})
+    if not logfile:
+        raise ResolveError("could not start the background job")
+    theme.screen("New download")
+    theme.success("Plundering started", [f"{len(items)} item{'s' if len(items) != 1 else ''} in one queue", f"log: {logfile.name}", "the crew keeps going if you close this shell"])
+    if not theme.enabled:
+        log("running in the background, you can close this shell")
+        log(f"watch it with: tail -f {logfile}")
+
+
+def read_page(url):
+    opener, jar = new_opener()
+    log(f"loading page {url}")
+    final, page = fetch(opener, url)
+    return opener, jar, final, page
+
+
+def links_download(local_dir, host, urls):
+    kinds = [classify_link(u) for u in urls]
+    if any(k is None for k in kinds):
+        raise ResolveError("one of the links is not a link")
+    if any(k in ("test", "test-series") for k in kinds):
+        raise ResolveError("the dry run hosts work with a single link only")
+    items = []
+    names = []
+    sites = []
+    for n, (u, k) in enumerate(zip(urls, kinds), 1):
+        with theme.Spinner(f"Reading link {n} of {len(urls)}"):
+            if k == "embed":
+                name = title_to_name(resolve(u).get("title"))
+                sites.append(None)
+            else:
+                prefetched = read_page(u)
+                if series.looks_like_series(prefetched[3]):
+                    raise ResolveError("series pages cannot be mixed into a list, paste them one at a time")
+                site = parse_site(u, prefetched)
+                name = site["name"] or "video"
+                sites.append(site)
+        name = safe_name(name)
+        base, count = name, 2
+        while name in names:
+            name = f"{base} {count}"
+            count += 1
+        names.append(name)
+        items.append({"name": name, "kind": k, "url": u, "lang": None})
+    label = None
+    pages = [s for s in sites if s]
+    if pages:
+        langs = fallback.available_langs(pages[0]["entries"])
+        if len(langs) > 1:
+            theme.screen("Language")
+            label = langs[choose("Which language for the page links?", langs)]
+        elif langs:
+            label = langs[0]
+    theme.screen("Queue")
+    theme.info([f"{len(items)} links"] + [f"{i}. {it['name']}" for i, it in enumerate(items, 1)][:8])
+    theme.out()
+    theme.screen("Destination")
+    mode = choose("Where should they go?", [f"Jellyfin movies folder ({host})", f"Local only ({local_dir})", "Both"])
+    base_dir = str(Path(local_dir).resolve())
+    for it in items:
+        it.update({"mode": mode, "local_dir": base_dir, "host": host, "test": False, "lang_label": label if it["kind"] == "page" else None})
+    start_queue(items)
+
+
 def new_download(local_dir, host):
     theme.screen("New download")
-    url = ask("Paste a link", note=f"VOE embed or movie page, or {TEST_HOST} for a dry run")
+    text = ask("Paste a link", note=f"embed link or movie page, several links separated by spaces, or {TEST_HOST} and {TEST_SERIES_HOST} for a dry run")
+    urls = [u for u in re.split(r"[\s,]+", text) if u]
+    if not urls:
+        raise ResolveError("no link given")
+    if len(urls) > 1:
+        return links_download(local_dir, host, urls)
+    url = urls[0]
     kind = classify_link(url)
     if kind is None:
         raise ResolveError("that is not a link")
+    if kind == "test-series":
+        page = test_series_page()
+        return series_download(local_dir + "/test", host, series.parse_series(page, f"https://{TEST_SERIES_HOST}/"), url, None, True)
+    if kind == "page":
+        with theme.Spinner("Loading page"):
+            prefetched = read_page(url)
+        if series.looks_like_series(prefetched[3]):
+            show = series.parse_series(prefetched[3], prefetched[2])
+            return series_download(local_dir, host, show, url, prefetched, False)
+    else:
+        prefetched = None
     test = kind == "test"
     site = None
     if test:
@@ -431,15 +600,20 @@ def new_download(local_dir, host):
         name = title_to_name(data.get("title"))
     else:
         with theme.Spinner("Loading page"):
-            site = parse_site(url)
+            site = parse_site(url, prefetched)
         log(f"found {len(site['entries'])} hosters")
         labels = [f"{e['lang']:<8} {e['host']:<8} {e['tag']}" for e in site["entries"]]
+        langs = fallback.available_langs(site["entries"])
         theme.screen("Hoster")
-        entry = site["entries"][choose("Which hoster?", labels)]
+        picked = choose("Which hoster?", [f"Automatic, {lang}" for lang in langs] + labels)
         with theme.Spinner("Resolving link"):
-            link = mint_link(site, entry)
-            data = resolve(link, site["opener"])
-        referer = player_referer(data, site["page"])
+            if picked < len(langs):
+                data, referer = auto_resolve(site, langs[picked])
+            else:
+                entry = site["entries"][picked - len(langs)]
+                link = mint_link(site, entry)
+                data = resolve(link, site["opener"])
+                referer = player_referer(data, site["page"])
         name = site["name"] or title_to_name(data.get("title"))
     langs = data.get("audio_languages") or []
     log(f"title: {data.get('title')}")

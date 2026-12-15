@@ -176,7 +176,7 @@ def parse_selection(text, available):
 
 
 def _clean(text, limit):
-    text = re.sub(r'[\\/:*?"<>|\x00-\x1f\x7f]', "", str(text or ""))
+    text = re.sub(r'[\\/:*?"<>|$`\x00-\x1f\x7f]', "", str(text or ""))
     text = text.strip().strip(".").strip()
     text = text.encode()[:limit].decode(errors="ignore")
     return text.rstrip(". ")

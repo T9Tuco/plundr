@@ -571,6 +571,21 @@ class SubdirDownloadTest(unittest.TestCase):
                 self.assertEqual(list(Path(tmp).iterdir()), [])
 
 
+class ShellCharacterTest(unittest.TestCase):
+    def test_command_substitution_characters_are_removed(self):
+        name = movie.safe_name("T$(touch x) `id` \"q\"")
+        self.assertNotIn("$", name)
+        self.assertNotIn("`", name)
+
+    def test_series_names_lose_them_too(self):
+        import series
+
+        name = series.episode_name("Show$(x)", 2020, 1, 2, "Ti`tle`")
+        self.assertNotIn("$", name)
+        self.assertNotIn("`", name)
+        self.assertIn("S01E02", name)
+
+
 class JobEntryTest(unittest.TestCase):
     def test_cancel_is_reraised_from_download(self):
         class Boom:

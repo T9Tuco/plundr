@@ -160,7 +160,7 @@ def mint_link(site, entry):
 
 
 def safe_name(s):
-    s = re.sub(r'[\\/:*?"<>|\x00-\x1f\x7f]', "", s)
+    s = re.sub(r'[\\/:*?"<>|$`\x00-\x1f\x7f]', "", s)
     s = s.strip().strip(".").strip()
     s = s.encode()[:200].decode(errors="ignore").rstrip(". ")
     return s or "video"

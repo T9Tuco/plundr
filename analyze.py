@@ -319,3 +319,39 @@ def season_lines(show):
         span = f"E{numbers[0]}-{numbers[-1]}" if len(numbers) > 1 else f"E{numbers[0]}"
         lines.append(f"{label}: {len(numbers)} episode{'s' if len(numbers) != 1 else ''} ({span})")
     return lines
+
+
+def compact_seasons(show, limit=70):
+    parts = [f"{'Sp' if n == 0 else 'S' + str(n)} {len(eps)}" for n, eps in show["seasons"].items()]
+    text = "  ".join(parts)
+    if len(text) <= limit:
+        return text
+    cut = text[:limit].rsplit("  ", 1)[0]
+    return cut + "  ..."
+
+
+def overview(show, selection, room):
+    seasons, total = totals(show)
+    chosen = len(selection)
+    head = show["name"] + (f" ({show['year']})" if show["year"] else "")
+    plural = "s" if seasons != 1 else ""
+    count = f"{seasons} season{plural}, {total} episode{'s' if total != 1 else ''}"
+    if chosen != total:
+        count += f", {chosen} selected"
+    if chosen == total:
+        detail = season_lines(show)
+    else:
+        detail = series.summary_lines(show, selection)[2:]
+    warnings = list(show["warnings"])
+    lines = [(head, "line"), (count, "line")]
+    if len(detail) + len(warnings) + 2 <= room:
+        lines += [(d, "line") for d in detail]
+        lines += [(w, "warn") for w in warnings]
+        return lines
+    lines.append((compact_seasons(show), "line"))
+    free = max(0, room - len(lines))
+    if warnings and free:
+        lines.append((warnings[0], "warn"))
+        if len(warnings) > 1:
+            lines[-1] = (f"{warnings[0]} (+{len(warnings) - 1} more)", "warn")
+    return lines

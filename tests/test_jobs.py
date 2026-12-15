@@ -407,7 +407,20 @@ class MovieRetryTest(MovieCase):
         u = self.make("ERROR\n", {"name": "Film"})
         with mock.patch.object(movie, "start_background", return_value=Path("/x/movie-new.log")) as sb:
             self.assertEqual(movie.retry_job(u), Path("/x/movie-new.log"))
-        sb.assert_called_once_with({"name": "Film"})
+        sb.assert_called_once_with({"name": "Film", "discard_partials": True})
+
+    def test_retry_never_resumes_a_partial_from_another_hoster(self):
+        u = self.make("ERROR\n", {"items": [{"name": "A"}, {"name": "B"}]})
+        with mock.patch.object(movie, "start_background", return_value=Path("n.log")) as sb:
+            movie.retry_job(u)
+        spec = sb.call_args[0][0]
+        self.assertTrue(all(item["discard_partials"] for item in spec["items"]))
+
+    def test_single_retry_discards_partials_too(self):
+        u = self.make("ERROR\n", {"name": "Film"})
+        with mock.patch.object(movie, "start_background", return_value=Path("n.log")) as sb:
+            movie.retry_job(u)
+        self.assertEqual(sb.call_args[0][0], {"name": "Film", "discard_partials": True})
 
     def test_retry_no_spec(self):
         u = self.make("ERROR\n")
@@ -420,7 +433,7 @@ class MovieRetryTest(MovieCase):
         u = self.make("DONE: A\nERROR: boom\n", {"items": items})
         with mock.patch.object(movie, "start_background", return_value=Path("n.log")) as sb:
             movie.retry_job(u)
-        sb.assert_called_once_with({"items": [{"name": "B"}, {"name": "C"}]})
+        sb.assert_called_once_with({"items": [{"name": "B", "discard_partials": True}, {"name": "C", "discard_partials": True}]})
 
     def test_retry_nothing_to_retry(self):
         u = self.make("DONE: A\nQUEUE DONE: 1 ok, 0 failed\n", {"items": [{"name": "A"}]})

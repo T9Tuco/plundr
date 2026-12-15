@@ -745,6 +745,10 @@ def retry_job(unit):
     spec = queue_runner.retry_spec(Path(LOG_DIR) / f"{unit}.json")
     if not spec or ("items" in spec and not spec["items"]):
         return None
+    if "items" in spec:
+        spec = {**spec, "items": [{**item, "discard_partials": True} if isinstance(item, dict) else item for item in spec["items"]]}
+    else:
+        spec = {**spec, "discard_partials": True}
     return start_background(spec)
 
 

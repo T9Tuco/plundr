@@ -439,6 +439,33 @@ class DownloadResultTest(unittest.TestCase):
                 movie.copy_remote = old
             self.assertTrue(out.exists())
 
+    def test_child_is_stopped_on_any_exception(self):
+        stopped = []
+
+        class Broken:
+            def __iter__(self):
+                raise RuntimeError("boom")
+
+        class P:
+            stdout = Broken()
+
+            def terminate(self):
+                stopped.append("terminate")
+
+            def wait(self):
+                stopped.append("wait")
+                return 0
+
+        old = movie.subprocess.Popen
+        movie.subprocess.Popen = lambda *a, **k: P()
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                with self.assertRaises(RuntimeError):
+                    movie.download({"source": "x"}, "r", "n", None, 1, tmp)
+        finally:
+            movie.subprocess.Popen = old
+        self.assertEqual(stopped, ["terminate", "wait"])
+
 
 @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is not installed")
 class DryRunDownloadTest(unittest.TestCase):

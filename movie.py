@@ -345,6 +345,10 @@ def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=
         print()
         log("cancelled, partial files kept so a retry can resume")
         raise
+    except BaseException:
+        proc.terminate()
+        proc.wait()
+        raise
     if inline:
         print()
     if rc != 0 or not out.exists():

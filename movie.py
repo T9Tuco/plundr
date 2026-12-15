@@ -272,6 +272,7 @@ def copy_remote(out, name, host, test=False, subdir=None, series=False):
 
 
 def ytdlp_command(ytdlp, out, source, referer, lang, overwrite=False):
+    lang = lang if isinstance(lang, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,16}", lang) else None
     fmt = f"bv*+ba[language={lang}]/bv*+ba/b" if lang else "bv*+ba/b"
     template = "download:PRG %(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress.downloaded_bytes)s"
     cmd = [ytdlp, "--newline", "--no-colors", "--continue"]

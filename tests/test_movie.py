@@ -571,6 +571,19 @@ class SubdirDownloadTest(unittest.TestCase):
                 self.assertEqual(list(Path(tmp).iterdir()), [])
 
 
+class AudioLanguageTest(unittest.TestCase):
+    def fmt(self, lang):
+        cmd = movie.ytdlp_command("yt-dlp", Path("/tmp/x.mp4"), "https://a/b", "https://a/", lang)
+        return cmd[cmd.index("-f") + 1]
+
+    def test_normal_codes_select_the_track(self):
+        self.assertEqual(self.fmt("de"), "bv*+ba[language=de]/bv*+ba/b")
+
+    def test_hostile_codes_are_ignored(self):
+        for lang in ("de]/best[", "x y", "a" * 40, "", None, 5, "de;rm"):
+            self.assertEqual(self.fmt(lang), "bv*+ba/b", lang)
+
+
 class ShellCharacterTest(unittest.TestCase):
     def test_command_substitution_characters_are_removed(self):
         name = movie.safe_name("T$(touch x) `id` \"q\"")

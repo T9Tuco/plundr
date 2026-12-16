@@ -196,5 +196,97 @@ class RealPagesTest(unittest.TestCase):
         self.assertIn("/media/ep-2-2--Deutsch.mp4", data["source"])
 
 
+class EntryTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.site = fakesite.FakeSite().start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.site.stop()
+
+    def setUp(self):
+        for name in ("screen", "info"):
+            p = mock.patch.object(theme, name, lambda *a, **k: None)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def series_page(self, text):
+        calls = []
+        with mock.patch.object(movie, "ask", lambda *a, **k: text), mock.patch.object(movie, "series_download", lambda *a: calls.append(a)):
+            quiet(movie.series_page_download, "/tmp/dl", "node2")
+        return calls
+
+    def test_the_choice_routes_to_movie_or_series(self):
+        for pick, target in ((0, "movie_download"), (1, "series_page_download")):
+            called = []
+            with mock.patch.object(movie, "choose", lambda *a, **k: pick), mock.patch.object(movie, target, lambda *a: called.append(target)):
+                quiet(movie.new_download, "/tmp/dl", "node2")
+            self.assertEqual(called, [target])
+
+    def test_series_dry_run_host(self):
+        calls = self.series_page("series.test")
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(calls[0][3])
+        self.assertEqual(calls[0][0], "/tmp/dl/test")
+        self.assertEqual(analyze.totals(calls[0][2]), (2, 5))
+
+    def test_series_page_is_analysed(self):
+        calls = self.series_page(self.site.overview_url)
+        self.assertEqual(analyze.totals(calls[0][2]), (2, 5))
+        self.assertFalse(calls[0][3])
+
+    def test_series_needs_exactly_one_link(self):
+        for text in ("", "https://a/x https://b/y"):
+            with self.assertRaises(movie.ResolveError):
+                self.series_page(text)
+
+    def test_series_rejects_non_links(self):
+        with self.assertRaises(movie.ResolveError):
+            self.series_page("notalink")
+
+    def test_series_rejects_video_links(self):
+        with self.assertRaises(movie.ResolveError) as ctx:
+            self.series_page("https://voe.sx/e/abc")
+        self.assertIn("not a series page", str(ctx.exception))
+
+    def test_series_rejects_the_movie_dry_run_host(self):
+        with self.assertRaises(movie.ResolveError):
+            self.series_page("movie.test")
+
+    def test_a_playable_page_is_sent_to_movie(self):
+        with self.assertRaises(movie.ResolveError) as ctx:
+            self.series_page(self.site.movie_url())
+        self.assertIn("use Movie", str(ctx.exception))
+
+    def test_an_episode_page_is_sent_to_movie(self):
+        with self.assertRaises(movie.ResolveError) as ctx:
+            self.series_page(self.site.episode_url(1, 1))
+        self.assertIn("use Movie", str(ctx.exception))
+
+    def test_a_page_without_episodes_says_so(self):
+        empty = (movie.new_opener()[0], None, "https://x.example/show", "<html><body><p>hello</p></body></html>")
+        with mock.patch.object(movie, "read_page", lambda url: empty):
+            with self.assertRaises(movie.ResolveError) as ctx:
+                self.series_page("https://x.example/show")
+        self.assertIn("no seasons and episodes", str(ctx.exception))
+
+    def test_a_missing_page_is_an_error_not_a_crash(self):
+        with self.assertRaises(Exception):
+            self.series_page(self.site.base_url + "/nothing-here")
+
+    def test_movie_refuses_the_series_dry_run_host(self):
+        with mock.patch.object(movie, "ask", lambda *a, **k: "series.test"):
+            with self.assertRaises(movie.ResolveError) as ctx:
+                quiet(movie.movie_download, "/tmp/dl", "node2")
+        self.assertIn("choose Series", str(ctx.exception))
+
+    def test_movie_never_analyses_series_pages(self):
+        with mock.patch.object(movie, "ask", lambda *a, **k: self.site.overview_url), mock.patch.object(analyze, "discover", side_effect=AssertionError("analysed")):
+            with self.assertRaises(movie.ResolveError) as ctx:
+                quiet(movie.movie_download, "/tmp/dl", "node2")
+        self.assertIn("no hosters", str(ctx.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

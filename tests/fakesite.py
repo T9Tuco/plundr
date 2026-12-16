@@ -109,7 +109,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.page(site, MOVIES[m.group(1)], f"movie-{m.group(1)}", MOVIES[m.group(1)])
         if path == f"/serie/{SERIES_SLUG}":
             return self.reply(200, site.series_html(), headers=site.cookie_header())
-        m = re.fullmatch(rf"/serie/{SERIES_SLUG}/staffel-(\d+)/episode-(\d+)", path)
+        if path == f"/anime/{SERIES_SLUG}":
+            return self.reply(200, site.overview_html(), headers=site.cookie_header())
+        m = re.fullmatch(rf"/anime/{SERIES_SLUG}/staffel-(\d+)", path)
+        if m and int(m.group(1)) in SEASONS and not site.dead_season_pages.intersection({int(m.group(1))}):
+            return self.reply(200, site.season_html(int(m.group(1))), headers=site.cookie_header())
+        m = re.fullmatch(rf"/(?:serie|anime)/{SERIES_SLUG}/staffel-(\d+)/episode-(\d+)", path)
         if m:
             s, e = int(m.group(1)), int(m.group(2))
             if s in SEASONS and 1 <= e <= len(SEASONS[s]):
@@ -220,6 +225,7 @@ class FakeSite:
         self.lock = threading.Lock()
         self.broken_hosters = set()
         self.dead_episodes = set()
+        self.dead_season_pages = set()
         self.flaky_once = set()
         self.slow = 0.0
         self.log = []
@@ -239,6 +245,24 @@ class FakeSite:
     @property
     def series_url(self):
         return f"{self.base_url}/serie/{SERIES_SLUG}"
+
+    @property
+    def overview_url(self):
+        return f"{self.base_url}/anime/{SERIES_SLUG}"
+
+    def season_episode_url(self, s, e):
+        return f"{self.base_url}/anime/{SERIES_SLUG}/staffel-{s}/episode-{e}"
+
+    def overview_html(self):
+        links = "".join(f'<li><a href="/anime/{SERIES_SLUG}/staffel-{s}">Staffel {s}</a></li>' for s in SEASONS)
+        return f"<html><head><title>{SERIES_TITLE} - Stream anschauen</title></head><body><h1>{SERIES_TITLE}</h1><nav><a href=\"/about\">About</a></nav><ul>{links}</ul></body></html>"
+
+    def season_html(self, s):
+        items = "".join(
+            f'<tr><td><a href="/anime/{SERIES_SLUG}/staffel-{s}/episode-{i}">Episode {i} - {t}</a></td></tr>'
+            for i, t in enumerate(SEASONS[s], 1)
+        )
+        return f"<html><head><title>{SERIES_TITLE} Staffel {s}</title></head><body><h1>{SERIES_TITLE}</h1><h2>Staffel {s}</h2><table>{items}</table></body></html>"
 
     def movie_url(self, slug="test-film"):
         return f"{self.base_url}/movie/{slug}"

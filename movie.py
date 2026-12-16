@@ -17,6 +17,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+import analyze
 import fallback
 import hosters
 import jobs
@@ -462,40 +463,66 @@ def ask_selection(show):
     raise ResolveError("no valid episode selection")
 
 
-def series_download(local_dir, host, show, first_page_url, prefetched, test):
-    theme.screen("Series")
-    total = sum(len(v) for v in show["seasons"].values())
-    theme.info([show["name"] + (f" ({show['year']})" if show["year"] else ""), f"{len(show['seasons'])} seasons, {total} episodes"])
-    theme.out()
-    selection = ask_selection(show)
-    chosen = series.plan(show, selection)
-    theme.screen("Series")
-    theme.info(series.summary_lines(show, selection))
-    theme.out()
-    show_name = safe_name(ask("Show name", show["name"], "used for the folder and the file names"))
-    label = None
-    if not test:
-        with theme.Spinner("Checking languages"):
-            probe = parse_site(chosen[0]["url"])
-        langs = fallback.available_langs(probe["entries"])
-        if len(langs) > 1:
-            theme.screen("Language")
-            label = langs[choose("Which language?", langs)]
-        elif langs:
-            label = langs[0]
-    theme.screen("Destination")
-    mode = choose("Where should it go?", [f"{'Test folder' if test else 'TV folder'} ({host})", f"Local only ({local_dir})", "Both"])
-    base = str(Path(local_dir).resolve())
+def series_items(show, selection, show_name, label, mode, local_dir, host, test):
     items = []
-    for ep in chosen:
-        name = series.episode_name(show_name, show["year"], ep["season"], ep["episode"], next(e["title"] for e in show["seasons"][ep["season"]] if e["episode"] == ep["episode"]))
-        item = {"name": name, "subdir": series.episode_subdir(show_name, show["year"], ep["season"]), "series": True, "lang": None, "mode": mode, "local_dir": base, "host": host, "test": test}
+    for ep in series.plan(show, selection):
+        title = next(e["title"] for e in show["seasons"][ep["season"]] if e["episode"] == ep["episode"])
+        name = series.episode_name(show_name, show["year"], ep["season"], ep["episode"], title)
+        item = {"name": name, "subdir": series.episode_subdir(show_name, show["year"], ep["season"]), "series": True, "lang": None, "mode": mode, "local_dir": str(Path(local_dir).resolve()), "host": host, "test": test}
         if test:
             item.update({"data": {"source": "test://clip"}, "referer": f"https://{TEST_SERIES_HOST}/"})
         else:
             item.update({"kind": "page", "url": ep["url"], "lang_label": label})
         items.append(item)
-    start_queue(items)
+    return items
+
+
+def all_episodes(show):
+    return sorted((n, e["episode"]) for n, eps in show["seasons"].items() for e in eps)
+
+
+def show_overview(show, selection, settings):
+    theme.screen("Series")
+    room = max(3, theme.size()[1] - theme.CONTENT_ROW - 9) if theme.interactive() else 10 ** 6
+    for text, kind in analyze.overview(show, selection, room):
+        theme.out("  " + (theme.c(theme.GOLD, "! " + text) if kind == "warn" else text))
+    theme.out("  " + theme.c(theme.GREY, settings))
+    theme.out()
+
+
+def series_download(local_dir, host, show, test):
+    selection = all_episodes(show)
+    name = safe_name(show["name"])
+    langs = []
+    label = None
+    mode = 0
+    if not test:
+        with theme.Spinner("Checking languages"):
+            probe = parse_site(series.plan(show, selection)[0]["url"])
+        langs = fallback.available_langs(probe["entries"])
+        label = langs[0] if langs else None
+    while True:
+        where = ["Test folder" if test else "TV folder", "Local only", "Both"][mode]
+        lang_text = f"language {label}" if label else "language default"
+        show_overview(show, selection, f"{lang_text}, folder name {name}, destination {where}" + (f"  ({len(langs)} languages available)" if len(langs) > 1 else ""))
+        count = len(selection)
+        pick = choose("Does this look right?", [f"Yes, download {count} episode{'s' if count != 1 else ''}", "Choose episodes", "Change name, language or destination", "Cancel"])
+        if pick == 0:
+            break
+        if pick == 1:
+            theme.screen("Series")
+            selection = ask_selection(show)
+        elif pick == 2:
+            theme.screen("Series")
+            name = safe_name(ask("Show name", name, "used for the folder and the file names"))
+            if len(langs) > 1:
+                theme.screen("Language")
+                label = langs[choose("Which language?", langs, langs.index(label) + 1 if label in langs else None)]
+            theme.screen("Destination")
+            mode = choose("Where should it go?", [f"{'Test folder' if test else 'TV folder'} ({host})", f"Local only ({local_dir})", "Both"], mode + 1)
+        else:
+            return
+    start_queue(series_items(show, selection, name, label, mode, local_dir, host, test))
 
 
 def start_queue(items):
@@ -532,8 +559,8 @@ def links_download(local_dir, host, urls):
                 sites.append(None)
             else:
                 prefetched = read_page(u)
-                if series.looks_like_series(prefetched[3]):
-                    raise ResolveError("series pages cannot be mixed into a list, paste them one at a time")
+                if not analyze.has_hosters(prefetched[3]):
+                    raise ResolveError("no hosters found on one of the pages, a series overview has to be pasted on its own")
                 site = parse_site(u, prefetched)
                 name = site["name"] or "video"
                 sites.append(site)
@@ -578,13 +605,15 @@ def new_download(local_dir, host):
         raise ResolveError("that is not a link")
     if kind == "test-series":
         page = test_series_page()
-        return series_download(local_dir + "/test", host, series.parse_series(page, f"https://{TEST_SERIES_HOST}/"), url, None, True)
+        base = f"https://{TEST_SERIES_HOST}/"
+        show = analyze.discover(lambda u, ref=None: (u, page), base, (base, page))
+        return series_download(local_dir + "/test", host, show, True)
     if kind == "page":
-        with theme.Spinner("Loading page"):
+        with theme.Spinner("Analysing page"):
             prefetched = read_page(url)
-        if series.looks_like_series(prefetched[3]):
-            show = series.parse_series(prefetched[3], prefetched[2])
-            return series_download(local_dir, host, show, url, prefetched, False)
+            show = analyze.discover(lambda u, ref=None: fetch(prefetched[0], u, ref), url, (prefetched[2], prefetched[3]))
+        if show:
+            return series_download(local_dir, host, show, False)
     else:
         prefetched = None
     test = kind == "test"

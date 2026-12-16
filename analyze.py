@@ -343,15 +343,17 @@ def overview(show, selection, room):
     else:
         detail = series.summary_lines(show, selection)[2:]
     warnings = list(show["warnings"])
-    lines = [(head, "line"), (count, "line")]
     if len(detail) + len(warnings) + 2 <= room:
-        lines += [(d, "line") for d in detail]
-        lines += [(w, "warn") for w in warnings]
-        return lines
-    lines.append((compact_seasons(show), "line"))
-    free = max(0, room - len(lines))
-    if warnings and free:
-        lines.append((warnings[0], "warn"))
-        if len(warnings) > 1:
-            lines[-1] = (f"{warnings[0]} (+{len(warnings) - 1} more)", "warn")
+        return [(head, "line"), (count, "line")] + [(d, "line") for d in detail] + [(w, "warn") for w in warnings]
+    if room >= 3:
+        lines = [(head, "line"), (count, "line"), (compact_seasons(show), "line")]
+        free = room - 3
+    else:
+        lines = [(f"{head}: {count}  {compact_seasons(show, 40)}", "line")]
+        free = room - 1
+    if warnings and free >= 1:
+        more = f" (+{len(warnings) - 1} more)" if len(warnings) > 1 else ""
+        lines.append((warnings[0] + more, "warn"))
+    elif warnings:
+        lines[-1] = (lines[-1][0] + f"  ! {len(warnings)} warning{'s' if len(warnings) != 1 else ''}", "line")
     return lines

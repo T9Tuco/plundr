@@ -483,11 +483,10 @@ def all_episodes(show):
 
 def show_overview(show, selection, settings):
     theme.screen("Series")
-    room = max(3, theme.size()[1] - theme.CONTENT_ROW - 9) if theme.interactive() else 10 ** 6
+    room = max(1, theme.size()[1] - theme.CONTENT_ROW - 8) if theme.interactive() else 10 ** 6
     for text, kind in analyze.overview(show, selection, room):
         theme.out("  " + (theme.c(theme.GOLD, "! " + text) if kind == "warn" else text))
     theme.out("  " + theme.c(theme.GREY, settings))
-    theme.out()
 
 
 def series_download(local_dir, host, show, test):
@@ -503,8 +502,8 @@ def series_download(local_dir, host, show, test):
         label = langs[0] if langs else None
     while True:
         where = ["Test folder" if test else "TV folder", "Local only", "Both"][mode]
-        lang_text = f"language {label}" if label else "language default"
-        show_overview(show, selection, f"{lang_text}, folder name {name}, destination {where}" + (f"  ({len(langs)} languages available)" if len(langs) > 1 else ""))
+        extra = f" (+{len(langs) - 1} more)" if len(langs) > 1 else ""
+        show_overview(show, selection, f"{label or 'default language'}{extra}, {where}, name {name}")
         count = len(selection)
         pick = choose("Does this look right?", [f"Yes, download {count} episode{'s' if count != 1 else ''}", "Choose episodes", "Change name, language or destination", "Cancel"])
         if pick == 0:

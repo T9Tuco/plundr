@@ -63,6 +63,24 @@ class OverviewTextTest(unittest.TestCase):
         self.assertLessEqual(len(text), 45)
         self.assertTrue(text.endswith("..."))
 
+    def test_two_rows_become_one_line_plus_a_warning(self):
+        show = show_of({n: 10 for n in range(1, 13)}, ["gap in season 2", "other"])
+        lines = analyze.overview(show, movie.all_episodes(show), 2)
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(lines[0][0].startswith("Little Show (2020): 12 seasons, 120 episodes"))
+        self.assertEqual(lines[1], ("gap in season 2 (+1 more)", "warn"))
+
+    def test_one_row_counts_the_hidden_warnings(self):
+        show = show_of({n: 10 for n in range(1, 13)}, ["a", "b"])
+        lines = analyze.overview(show, movie.all_episodes(show), 1)
+        self.assertEqual(len(lines), 1)
+        self.assertTrue(lines[0][0].endswith("! 2 warnings"))
+
+    def test_never_more_rows_than_the_room(self):
+        show = show_of({n: 10 for n in range(1, 30)}, ["a", "b", "c"])
+        for room in range(1, 12):
+            self.assertLessEqual(len(analyze.overview(show, movie.all_episodes(show), room)), room, room)
+
     def test_singular_forms(self):
         show = show_of({1: 1})
         texts = [t for t, _ in analyze.overview(show, movie.all_episodes(show), 20)]
@@ -118,8 +136,8 @@ class FlowTest(unittest.TestCase):
 
     def test_the_settings_line_names_the_defaults(self):
         shown = self.run_flow([0])
-        self.assertIn("destination Test folder", shown[0][1])
-        self.assertIn("folder name Little Show", shown[0][1])
+        self.assertIn("Test folder", shown[0][1])
+        self.assertIn("name Little Show", shown[0][1])
 
     def test_items_carry_the_dry_run_data(self):
         self.run_flow([0])

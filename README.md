@@ -14,6 +14,7 @@ plundr does the redirect dance for you, pulls the stream down with yt-dlp and sh
 * knows six hosters: VOE, Doodstream, Filemoon, Luluvdo, Vidmoly and Vidoza
 * walks the redirects, unscrambles the player payload and finds the real stream
 * offers the audio tracks when the stream has several
+* analyses a series page on its own, even when it only links to season pages, and shows the seasons, the episodes per season and the total with any gaps it noticed, then waits for your yes
 * downloads series: paste a series page, pick `all`, `s1`, `s1e2-4` or a mix, and every episode lands in `Show (2020)/Season 01/Show (2020) S01E02 - Title.mp4` where Jellyfin finds it
 * takes several links at once and works them off one after another in a single queue
 * tries the next hoster on its own when one fails, in the order VOE, Vidoza, Filemoon, Vidmoly, Luluvdo, Doodstream, and never silently switches the language
@@ -49,6 +50,7 @@ the interface is plain ANSI escape codes on the alternate screen, no curses. the
 * `hosters.py` the extractors for every hoster except VOE, which `movie.py` decodes itself
 * `fallback.py` hoster ranking and the try-the-next-one logic
 * `series.py` series pages, episode selection and Jellyfin names
+* `analyze.py` finds seasons and episodes on unknown page layouts and builds the confirmation overview
 * `queue_runner.py` queue jobs, subfolders and retry specs
 * `jobs.py` job states, progress, cancel and cleanup
 * `skull.py` the renderers for skull, bones and lettering

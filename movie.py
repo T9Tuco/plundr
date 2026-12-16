@@ -592,7 +592,41 @@ def links_download(local_dir, host, urls):
 
 def new_download(local_dir, host):
     theme.screen("New download")
-    text = ask("Paste a link", note=f"embed link or movie page, several links separated by spaces, or {TEST_HOST} and {TEST_SERIES_HOST} for a dry run")
+    pick = choose("What do you want to download?", ["Movie", "Series"], esc="back")
+    if pick == 0:
+        return movie_download(local_dir, host)
+    return series_page_download(local_dir, host)
+
+
+def series_page_download(local_dir, host):
+    theme.screen("Series")
+    url = ask("Paste the link of the series page", note=f"the page that lists the seasons and episodes, or {TEST_SERIES_HOST} for a dry run").split()
+    if len(url) != 1:
+        raise ResolveError("paste exactly one series page link")
+    url = url[0]
+    kind = classify_link(url)
+    if kind is None:
+        raise ResolveError("that is not a link")
+    if kind == "test-series":
+        page = test_series_page()
+        base = f"https://{TEST_SERIES_HOST}/"
+        show = analyze.discover(lambda u, ref=None: (u, page), base, (base, page))
+        return series_download(local_dir + "/test", host, show, True)
+    if kind != "page":
+        raise ResolveError("that is not a series page, use Movie for video links and the dry run host " + TEST_HOST)
+    with theme.Spinner("Analysing page"):
+        prefetched = read_page(url)
+        show = analyze.discover(lambda u, ref=None: fetch(prefetched[0], u, ref), url, (prefetched[2], prefetched[3]))
+    if not show:
+        if analyze.has_hosters(prefetched[3]):
+            raise ResolveError("this page plays a video directly, use Movie for it")
+        raise ResolveError("no seasons and episodes found on this page")
+    return series_download(local_dir, host, show, False)
+
+
+def movie_download(local_dir, host):
+    theme.screen("Movie")
+    text = ask("Paste a link", note=f"embed link or movie page, several links separated by spaces, or {TEST_HOST} for a dry run")
     urls = [u for u in re.split(r"[\s,]+", text) if u]
     if not urls:
         raise ResolveError("no link given")
@@ -603,18 +637,8 @@ def new_download(local_dir, host):
     if kind is None:
         raise ResolveError("that is not a link")
     if kind == "test-series":
-        page = test_series_page()
-        base = f"https://{TEST_SERIES_HOST}/"
-        show = analyze.discover(lambda u, ref=None: (u, page), base, (base, page))
-        return series_download(local_dir + "/test", host, show, True)
-    if kind == "page":
-        with theme.Spinner("Analysing page"):
-            prefetched = read_page(url)
-            show = analyze.discover(lambda u, ref=None: fetch(prefetched[0], u, ref), url, (prefetched[2], prefetched[3]))
-        if show:
-            return series_download(local_dir, host, show, False)
-    else:
-        prefetched = None
+        raise ResolveError(f"{TEST_SERIES_HOST} belongs to Series, choose Series first")
+    prefetched = None
     test = kind == "test"
     site = None
     if test:

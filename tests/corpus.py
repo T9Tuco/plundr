@@ -540,3 +540,69 @@ def absolute(item, total, hard=False, lang="en"):
 absolute("li", 80)
 absolute("grid", 80, hard=True)
 absolute("table", 52, lang="ja")
+
+
+def pg(title, body, lang="en"):
+    return (f'<!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8"><title>{esc(title)}</title></head><body>'
+            f'<header><nav><a href="/">Home</a><a href="/about">About</a><a href="/contact">Contact</a></nav></header><main><h1>{esc(title)}</h1>{body}</main>'
+            '<footer><a href="/terms">Terms</a><a href="/privacy">Privacy</a></footer></body></html>')
+
+
+def ul(items):
+    return "<ul>" + "".join(f'<li><a href="{esc(h)}">{esc(t)}</a></li>' for h, t in items) + "</ul>"
+
+
+def one(id, note, path_, body, title="Page", extra=None, hard=False):
+    u = D + path_
+    pages = {u: pg(title, body)}
+    pages.update(extra or {})
+    neg(id, note, u, pages, hard)
+
+
+def N(i):
+    return name_of(400 + i)
+
+
+n0 = N(0)
+sl0 = slugify(n0)
+one("neg-movie", "single movie page", f"/movie/{sl0}", f'<p>{n0}: a feature film, 118 minutes.</p><a class="btn" href="/movie/{sl0}/play">Play</a><a href="/movie/{sl0}/trailer">Trailer</a>' + ul([(f"/movie/{slugify(N(j))}", N(j)) for j in range(1, 7)]), n0)
+one("neg-episode-page", "single episode page with previous and next links", f"/{sl0}/season-2/episode-5",
+    f'<div class="player"></div><p>Season 2, Episode 5</p><a href="/{sl0}/season-2/episode-4">Previous</a><a href="/{sl0}/season-2/episode-6">Next</a><a href="/{sl0}">All episodes</a>', f"{n0} S2E5")
+one("neg-episode-page-siblings", "episode page whose prev/next pages exist", f"/{sl0}/s02e05", '<a href="/' + sl0 + '/s02e04">prev</a><a href="/' + sl0 + '/s02e06">next</a>', "S2E5",
+    {D + f"/{sl0}/s02e04": pg("S2E4", "<a href='/%s/s02e05'>next</a>" % sl0), D + f"/{sl0}/s02e06": pg("S2E6", "<a href='/%s/s02e05'>prev</a>" % sl0)})
+blog = {D + f"/blog/page/{p}": pg(f"Blog page {p}", ul([(f"/blog/post-{p * 10 + j}", f"Notes on gardening, part {p * 10 + j}") for j in range(10)]) + ul([(f"/blog/page/{q}", str(q)) for q in (1, 2, 3)])) for p in (2, 3)}
+one("neg-blog-pages", "blog with /page/N pagination", "/blog", ul([(f"/blog/post-{j}", f"Notes on gardening, part {j}") for j in range(10)]) + ul([(f"/blog/page/{q}", str(q)) for q in (1, 2, 3)]) + '<a rel="next" href="/blog/page/2">Older</a>', "Blog", blog)
+one("neg-forum", "forum thread list", "/forum", "<table>" + "".join(f'<tr><td><a href="/forum/thread/{4100 + j}">Re: How do I fix my kettle {j}?</a></td><td>{j * 3} replies</td></tr>' for j in range(25)) + "</table>" + ul([("/forum?page=2", "2"), ("/forum?page=3", "3")]), "Forum")
+one("neg-catalogue-parts", "product catalogue with Part 1..12 items", "/shop/pipes", ul([(f"/shop/pipe-part-{j}", f"Copper pipe, Part {j}") for j in range(1, 13)]) + "<p>Free shipping over 50.</p>", "Pipes")
+one("neg-gallery", "photo gallery 1..24", "/gallery/harvest", "".join(f'<a href="/gallery/harvest/photo-{j}"><img src="/img/h{j}.jpg" alt="Photo {j}"></a>' for j in range(1, 25)), "Harvest photos")
+one("neg-calendar", "calendar archive by month", "/archive/2022", ul([(f"/archive/2022/{j:02d}", m) for j, m in enumerate("January February March April May June July August September October November December".split(), 1)]), "Archive 2022")
+one("neg-book-chapters", "chapter list of a book", "/books/the-long-road", ul([(f"/books/the-long-road/chapter-{j}", f"Chapter {j}") for j in range(1, 31)]), "The Long Road")
+one("neg-sitemap", "sitemap-like list of numbered articles", "/sitemap", ul([(f"/articles/{j}", f"Article {j}: tips and tricks") for j in range(1, 60)]), "Sitemap")
+one("neg-search", "search results mentioning episodes", "/search?q=episode+5", ul([(f"/news/{j}", t) for j, t in enumerate([f"{N(1)} season 2 episode 4 recap", f"{N(2)} episode 5 review", f"{N(3)} season 1 episode 1 reaction", "Best episode 5 moments"] * 3)]) + "<p>Page 1 of 7</p>", "Search results")
+yrs = {D + f"/news/{y}": pg(f"News {y}", ul([(f"/news/{y}/story-{j}", f"Story {j}") for j in range(1, 6)])) for y in range(2019, 2025)}
+one("neg-news-archive", "news archive 2019..2024", "/news", ul([(f"/news/{y}", str(y)) for y in range(2019, 2025)]), "News", yrs)
+one("neg-top10", "top 10 episodes listicle linking to unrelated pages", "/lists/best-episodes", "".join(f'<h2>{j}. "{title(7, 1, j)}" (Season {1 + j % 3}, Episode {j + 2})</h2><p>Great stuff. <a href="/reviews/review-{j}">Read the review</a></p>' for j in range(1, 11)), "10 best episodes of " + N(4))
+one("neg-season-links-dead", "season links only, no episode pages loadable", f"/{sl0}", ul([(f"/{sl0}/season-{j}", f"Season {j}") for j in range(1, 5)]), n0)
+neg("neg-empty", "empty page", D + "/empty", {D + "/empty": ""})
+one("neg-login", "login page", "/login", '<form method="post"><input name="user"><input name="pass" type="password"><button>Sign in</button></form><a href="/register">Register</a>', "Sign in")
+neg("neg-404", "404 body", D + "/gone", {D + "/gone": pg("404 Not Found", "<p>The page you requested does not exist.</p><a href='/'>Back home</a>")})
+one("neg-homepage-rows", "homepage with many shows, one episode link each", "/", "".join(f'<h3>Row {r}</h3>' + ul([(f"/{slugify(N(10 + r * 5 + j))}/season-1/episode-1", f"{N(10 + r * 5 + j)} - Episode 1") for j in range(5)]) for r in range(1, 4)), "Welcome")
+one("neg-movie-franchise", "movie franchise parts", f"/franchise/{sl0}", ul([(f"/movie/{sl0}-part-{j}", f"{n0} Part {j}") for j in range(1, 6)]), n0 + " collection")
+one("neg-album-tracks", "music album track list", "/albums/salt-and-tide", ul([(f"/tracks/salt-{j}", f"Track {j}") for j in range(1, 15)]), "Salt and Tide")
+one("neg-recipe-steps", "recipe steps", "/recipes/bread", "<ol>" + "".join(f'<li id="step{j}">Step {j}: knead the dough.</li>' for j in range(1, 11)) + "</ol>" + "".join(f'<a href="#step{j}">{j}</a>' for j in range(1, 11)), "Bread")
+one("neg-faq", "numbered faq", "/faq", "".join(f'<h3 id="q{j}"><a href="#q{j}">{j}. Question number {j}</a></h3><p>Answer.</p>' for j in range(1, 16)), "FAQ")
+one("neg-changelog", "release changelog", "/changelog", ul([(f"/releases/v1.{j}", f"Version 1.{j}") for j in range(1, 13)]), "Changelog")
+one("neg-filmography", "actor filmography by year", "/people/jan-dorn", ul([(f"/{slugify(N(20 + j))}/season-1/episode-1", f"{2010 + j}: {N(20 + j)} (guest, 1 episode)") for j in range(10)]), "Jan Dorn")
+one("neg-tv-guide", "tv guide with episodes of many shows", "/guide", "<table>" + "".join(f'<tr><td>{18 + j // 4}:{(j % 4) * 15:02d}</td><td><a href="/{slugify(N(30 + j))}/s0{1 + j % 3}e0{1 + j % 5}">{N(30 + j)} S0{1 + j % 3}E0{1 + j % 5}</a></td></tr>' for j in range(16)) + "</table>", "Tonight")
+one("neg-shop-pages", "shop listing with page parameter", "/shop?page=1", ul([(f"/shop/item-{j}", f"Lamp model {j}") for j in range(1, 11)]) + ul([(f"/shop?page={q}", str(q)) for q in range(1, 10)]), "Lamps", {D + f"/shop?page={q}": pg("Lamps", ul([(f"/shop/item-{q * 10 + j}", f"Lamp model {q * 10 + j}") for j in range(10)])) for q in range(2, 10)})
+one("neg-jobs", "job board", "/jobs", ul([(f"/jobs/{100 + j}", f"Technician wanted, position {j}") for j in range(1, 21)]), "Jobs")
+one("neg-reports", "quarterly report archive", "/reports", "<table>" + "".join(f'<tr><td>{y}</td>' + "".join(f'<td><a href="/reports/{y}-q{q}.pdf">Q{q}</a></td>' for q in range(1, 5)) + "</tr>" for y in range(2019, 2025)) + "</table>", "Reports")
+one("neg-tags", "tag cloud", "/tags", ul([(f"/tag/topic-{j}", f"topic {j}") for j in range(1, 40)]), "Tags")
+one("neg-comments", "numbered comment pages", "/post/77/comments", ul([(f"/post/77/comments?page={q}", f"Page {q}") for q in range(1, 9)]) + "".join(f"<p>Comment {j}</p>" for j in range(1, 20)), "Comments")
+one("neg-fixtures", "sports fixtures by matchday", "/league/2023", ul([(f"/league/2023/matchday-{j}", f"Matchday {j}") for j in range(1, 39)]), "League 2023")
+one("neg-season-tickets", "season ticket product tiers", "/tickets", "<h2>Season tickets</h2>" + ul([(f"/tickets/tier-{j}", f"Tier {j}") for j in range(1, 5)]) + "<h2>Single games</h2>" + ul([(f"/tickets/game-{j}", f"Game {j}") for j in range(1, 11)]), "Tickets")
+one("neg-seasonal-anime", "seasonal anime chart listing different shows", "/charts/spring", "".join(f'<h2>{d}</h2>' + ul([(f"/{slugify(N(50 + k * 6 + j))}", N(50 + k * 6 + j)) for j in range(6)]) for k, d in enumerate(["Spring 2024", "Summer 2024", "Autumn 2024"])), "Seasonal chart")
+one("neg-episode-page-related", "episode page with related episodes of other shows", f"/{sl0}/season-1/episode-3", f"<p>{n0} S1E3</p>" + ul([(f"/{slugify(N(60 + j))}/season-1/episode-{j + 1}", f"{N(60 + j)} Episode {j + 1}") for j in range(8)]), "Watch")
+one("neg-wizard-steps", "checkout wizard with numbered steps", "/checkout/step-1", ul([(f"/checkout/step-{j}", f"Step {j}") for j in range(1, 6)]), "Checkout", {D + f"/checkout/step-{j}": pg(f"Step {j}", "<p>form</p>") for j in range(2, 6)})
+one("neg-lectures", "lecture slide decks", "/slides", ul([(f"/slides/week-{j}.pdf", f"Week {j} slides") for j in range(1, 14)]), "Slides")
+one("neg-playlist-ids", "video playlist of unrelated clips", "/playlist/9", ul([(f"/watch/{73000 + j * 17}", f"Clip {j}: {title(3, 1, j)}") for j in range(1, 16)]), "Mixed clips")

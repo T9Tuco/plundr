@@ -791,5 +791,96 @@ class MixedSources(unittest.TestCase):
         self.assertEqual((r["name"], r["year"]), ("Aurora Falls", 2018))
 
 
+def episode_div(num, name, url, extra=""):
+    return (
+        '<div itemprop="episode" itemscope itemtype="https://schema.org/TVEpisode">'
+        '<meta itemprop="episodeNumber" content="%s"><a itemprop="url" href="%s"><span itemprop="name">%s</span></a>%s</div>'
+        % (num, url, name, extra)
+    )
+
+
+class Microdata(unittest.TestCase):
+    def test_nested_series_season_episode(self):
+        page = doc(
+            '<div itemscope itemtype="https://schema.org/TVSeries"><meta itemprop="name" content="Aurora Falls">'
+            '<div itemprop="containsSeason" itemscope itemtype="https://schema.org/TVSeason">'
+            '<meta itemprop="seasonNumber" content="2"><a itemprop="url" href="/s2">Season 2</a>'
+            + episode_div(1, "Back", "/s2/e1")
+            + episode_div(2, "Again", "/s2/e2")
+            + "</div></div>"
+        )
+        r = embedded.extract(page, BASE)
+        self.assertEqual(find(r, 2, 1)["title"], "Back")
+        self.assertEqual(find(r, 2, 2)["url"], "https://tv.example/s2/e2")
+        self.assertEqual(find(r, 2, 1)["source"], "microdata")
+        self.assertEqual(r["name"], "Aurora Falls")
+        self.assertEqual(r["season_links"], {2: "https://tv.example/s2"})
+        self.assertEqual(r["sources"], ["microdata"])
+
+    def test_standalone_episode_with_part_of_season(self):
+        page = doc(
+            '<div itemscope itemtype="http://schema.org/TVEpisode">'
+            '<span itemprop="episodeNumber">7</span><h2 itemprop="name">Seven</h2>'
+            '<link itemprop="url" href="/e7">'
+            '<div itemprop="partOfSeason" itemscope itemtype="http://schema.org/TVSeason"><span itemprop="seasonNumber">3</span></div></div>'
+        )
+        r = embedded.extract(page, BASE)
+        self.assertEqual(r["episodes"][0]["season"], 3)
+        self.assertEqual(r["episodes"][0]["episode"], 7)
+        self.assertEqual(r["episodes"][0]["url"], "https://tv.example/e7")
+
+    def test_part_of_season_as_meta(self):
+        page = doc(
+            '<div itemscope itemtype="https://schema.org/TVEpisode"><meta itemprop="partOfSeason" content="4">'
+            '<meta itemprop="episodeNumber" content="2"><meta itemprop="name" content="Two"></div>'
+        )
+        self.assertIsNotNone(find(embedded.extract(page, BASE), 4, 2))
+
+    def test_episode_without_url(self):
+        page = doc('<div itemscope itemtype="https://schema.org/TVEpisode"><meta itemprop="episodeNumber" content="1"><span itemprop="name">Solo</span></div>')
+        e = embedded.extract(page, BASE)["episodes"][0]
+        self.assertIsNone(e["url"])
+        self.assertEqual(e["title"], "Solo")
+
+    def test_unclosed_tags_do_not_break_scope(self):
+        page = doc(
+            '<ul itemscope itemtype="https://schema.org/TVSeason"><meta itemprop="seasonNumber" content="1">'
+            '<li itemprop="episode" itemscope itemtype="https://schema.org/TVEpisode"><meta itemprop="episodeNumber" content="1"><span itemprop="name">A<br>'
+            '<li itemprop="episode" itemscope itemtype="https://schema.org/TVEpisode"><meta itemprop="episodeNumber" content="2"><span itemprop="name">B'
+        )
+        r = embedded.extract(page, BASE)
+        self.assertEqual(sorted(e["episode"] for e in r["episodes"]), [1, 2])
+
+    def test_non_episode_microdata_is_ignored(self):
+        page = doc('<div itemscope itemtype="https://schema.org/Product"><span itemprop="name">Lamp</span><meta itemprop="position" content="1"></div>')
+        self.assertEqual(embedded.extract(page, BASE)["episodes"], [])
+
+    def test_itemprop_without_scope_is_ignored(self):
+        page = doc('<span itemprop="episodeNumber">3</span><span itemprop="name">X</span>')
+        self.assertEqual(embedded.extract(page, BASE)["episodes"], [])
+
+    def test_hostile_text_inside_props(self):
+        page = doc(
+            '<div itemscope itemtype="https://schema.org/TVEpisode"><meta itemprop="episodeNumber" content="1">'
+            '<span itemprop="name">&lt;script&gt;x&lt;/script&gt; \u00e9\u65e5</span></div>'
+        )
+        self.assertEqual(embedded.extract(page, BASE)["episodes"][0]["title"], "<script>x</script> \u00e9\u65e5")
+
+    def test_microdata_and_jsonld_merge(self):
+        a = ld({"@type": "TVEpisode", "episodeNumber": 1, "name": "A", "partOfSeason": 1})
+        b = (
+            '<div itemscope itemtype="https://schema.org/TVEpisode"><meta itemprop="partOfSeason" content="1">'
+            '<meta itemprop="episodeNumber" content="1"><a itemprop="url" href="/a">A</a><meta itemprop="name" content="A"></div>'
+        )
+        r = embedded.extract(doc(a, b), BASE)
+        self.assertEqual(len(r["episodes"]), 1)
+        self.assertEqual(r["episodes"][0]["url"], "https://tv.example/a")
+        self.assertEqual(r["sources"], ["jsonld", "microdata"])
+
+    def test_many_unclosed_tags_stay_fast(self):
+        page = doc("<div itemscope itemtype='https://schema.org/Thing'>" + "<p>x" * 20000)
+        self.assertEqual(embedded.extract(page, BASE)["episodes"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

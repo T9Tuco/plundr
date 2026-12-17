@@ -762,27 +762,168 @@ def _script_blob(state, attrs, text, base):
         _script_js(state, text, base)
 
 
+class _Scope:
+    def __init__(self, types, parent):
+        self.types = types
+        self.parent = parent
+        self.props = {}
+
+
+def _scope_dict(scope, depth=0):
+    if depth > MAX_DEPTH:
+        return {}
+    out = {}
+    if scope.types:
+        out["@type"] = scope.types[0] if len(scope.types) == 1 else list(scope.types)
+    for name, vals in scope.props.items():
+        conv = [_scope_dict(v, depth + 1) if isinstance(v, _Scope) else v for v in vals]
+        out[name] = conv[0] if len(conv) == 1 else conv
+    return out
+
+
+def _prop_attr_value(tag, ad, names):
+    if tag == "meta":
+        return ad.get("content", "")
+    if tag in ("a", "area"):
+        if any("url" in n.lower() or n.lower() in ("sameas", "mainentityofpage") for n in names):
+            return ad.get("href", "")
+        return None
+    if tag == "link":
+        return ad.get("href", "")
+    if tag in ("img", "source", "audio", "video", "embed", "iframe", "track"):
+        return ad.get("src", "")
+    if tag == "time":
+        return ad.get("datetime") or None
+    if tag in ("data", "meter"):
+        return ad.get("value") or None
+    if "content" in ad:
+        return ad["content"]
+    return None
+
+
 class _Page(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.scripts = []
         self.cur_script = None
         self.buf = []
+        self.stack = []
+        self.scope_stack = []
+        self.cap = []
+        self.scopes = []
+        self.selects = []
+        self.cur_select = None
+        self.cur_opt = None
+
+    def current_scope(self):
+        return self.scope_stack[-1]["scope"] if self.scope_stack else None
+
+    def add_prop(self, scope, names, value):
+        if scope is None:
+            return
+        for n in names:
+            scope.props.setdefault(n, []).append(value)
 
     def handle_starttag(self, tag, attrs):
+        ad = {}
+        for k, v in attrs:
+            ad.setdefault(k.lower(), v or "")
+        if self.cur_script is not None:
+            return
         if tag == "script":
-            self.cur_script = {k.lower(): (v or "") for k, v in attrs}
+            self.cur_script = ad
             self.buf = []
+            return
+        if tag == "select":
+            self.close_option()
+            self.cur_select = {"attrs": ad, "opts": []}
+        elif tag == "option" and self.cur_select is not None:
+            self.close_option()
+            self.cur_opt = {"attrs": ad, "text": []}
+        names = ad.get("itemprop", "").split() if "itemprop" in ad else []
+        has_scope = "itemscope" in ad
+        if not names and not has_scope and tag not in _VOID and not self.stack:
+            return
+        parent = self.current_scope()
+        scope = None
+        if has_scope:
+            types = [re.split(r"[/#]", t.rstrip("/"))[-1] for t in ad.get("itemtype", "").split() if t]
+            scope = _Scope(types, parent)
+            if names and parent is not None:
+                self.add_prop(parent, names, scope)
+        if tag in _VOID:
+            if names and not has_scope:
+                v = _prop_attr_value(tag, ad, names)
+                if v is not None:
+                    self.add_prop(parent, names, _clean(v))
+            if scope is not None and parent is None:
+                self.scopes.append(scope)
+            return
+        entry = {
+            "tag": tag,
+            "scope": scope,
+            "names": names if not has_scope else [],
+            "attr": _prop_attr_value(tag, ad, names) if names and not has_scope else None,
+            "text": [],
+            "parent": parent,
+        }
+        self.stack.append(entry)
+        if scope is not None:
+            self.scope_stack.append(entry)
+        if entry["names"]:
+            self.cap.append(entry)
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        if tag not in _VOID:
+            self.handle_endtag(tag)
 
     def handle_data(self, data):
         if self.cur_script is not None:
             self.buf.append(data)
+            return
+        if self.cur_opt is not None:
+            self.cur_opt["text"].append(data)
+        for e in self.cap:
+            e["text"].append(data)
+
+    def close_option(self):
+        if self.cur_opt is not None and self.cur_select is not None:
+            o = self.cur_opt
+            self.cur_select["opts"].append(
+                {"attrs": o["attrs"], "text": _WS.sub(" ", "".join(o["text"])).strip()}
+            )
+        self.cur_opt = None
+
+    def finish_entry(self, e):
+        if e["scope"] is not None and self.scope_stack and self.scope_stack[-1] is e:
+            self.scope_stack.pop()
+        if e["names"] and self.cap and self.cap[-1] is e:
+            self.cap.pop()
+        if e["names"]:
+            v = e["attr"] if e["attr"] is not None else "".join(e["text"])
+            self.add_prop(e["parent"], e["names"], _clean(v))
+        if e["scope"] is not None and e["scope"].parent is None:
+            self.scopes.append(e["scope"])
 
     def handle_endtag(self, tag):
-        if tag == "script" and self.cur_script is not None:
-            self.scripts.append((self.cur_script, "".join(self.buf)))
-            self.cur_script = None
-            self.buf = []
+        if self.cur_script is not None:
+            if tag == "script":
+                self.scripts.append((self.cur_script, "".join(self.buf)))
+                self.cur_script = None
+                self.buf = []
+            return
+        if tag == "option":
+            self.close_option()
+        elif tag == "select" and self.cur_select is not None:
+            self.close_option()
+            self.selects.append(self.cur_select)
+            self.cur_select = None
+        for i in range(len(self.stack) - 1, -1, -1):
+            if self.stack[i]["tag"] == tag:
+                while len(self.stack) > i:
+                    self.finish_entry(self.stack.pop())
+                break
 
     def finish(self):
         try:
@@ -792,6 +933,151 @@ class _Page(HTMLParser):
         if self.cur_script is not None:
             self.scripts.append((self.cur_script, "".join(self.buf)))
             self.cur_script = None
+        self.close_option()
+        if self.cur_select is not None:
+            self.selects.append(self.cur_select)
+            self.cur_select = None
+        while self.stack:
+            self.finish_entry(self.stack.pop())
+
+
+def _opt_url(opt, base):
+    ad = opt["attrs"]
+    for cand in (ad.get("value", ""), ad.get("data-url", ""), ad.get("data-href", ""), ad.get("data-link", ""), ad.get("data-value", "")):
+        c = cand.strip()
+        if not c:
+            continue
+        looks = (
+            c.startswith(("http://", "https://", "//", "/", "./", "../", "?"))
+            or "/" in c
+            or re.search(r"\.(?:html?|php|aspx?)(?:$|\?)", c, re.I)
+        )
+        if looks and " " not in c:
+            return _resolve(c, base)
+    return None
+
+
+def _ep_parse(text, loose):
+    m = _SE_RE.search(text)
+    if m:
+        rest = text[m.end():].strip(_SEP_TRIM) or text[: m.start()].strip(_SEP_TRIM)
+        return int(m.group(1)), int(m.group(2)), _clean(rest)
+    for rx in (_EPW_RE, _EPJ_RE):
+        m = rx.search(text)
+        if m:
+            g = next(x for x in m.groups() if x)
+            rest = text[m.end():].strip(_SEP_TRIM) or text[: m.start()].strip(_SEP_TRIM)
+            return None, int(g), _clean(rest)
+    if loose:
+        m = _EP_LOOSE.match(text)
+        if m:
+            return None, int(m.group(1)), _clean(m.group(2) or "")
+    return None
+
+
+def _season_from_url(url):
+    if not url:
+        return None
+    m = _SEASON_URL.search(url)
+    if m:
+        return int(next(g for g in m.groups() if g))
+    return None
+
+
+def _ep_from_url(url):
+    if not url:
+        return None
+    m = _EP_URL.search(url)
+    if m:
+        return int(next(g for g in m.groups() if g))
+    return None
+
+
+def _select_hint(attrs):
+    text = " ".join(attrs.get(k, "") for k in ("id", "name", "class", "aria-label", "title", "data-name", "data-type", "data-target", "placeholder"))
+    s = bool(_SEASON_HINT.search(text))
+    e = bool(_EP_HINT.search(text))
+    if s and not e:
+        return "season"
+    if e and not s:
+        return "episode"
+    return None
+
+
+def _season_option_number(opt, text, url, loose):
+    n = _season_text(text)
+    if n is not None:
+        return n
+    if loose:
+        m = _NUM_RE.match(text)
+        if m and not m.group(2):
+            return int(m.group(1))
+        v = opt["attrs"].get("value", "").strip()
+        m = _NUM_RE.match(v)
+        if m and not m.group(2):
+            return int(m.group(1))
+    return _season_from_url(url)
+
+
+def _selects(state, selects, base):
+    for sel in selects[:200]:
+        opts = []
+        for o in sel["opts"][:5000]:
+            text = o["text"]
+            value = o["attrs"].get("value", "")
+            if not (re.search(r"\d", text) or re.search(r"\d", value)):
+                continue
+            opts.append((o, text, _opt_url(o, base)))
+        if not opts:
+            continue
+        total = len(opts)
+        ep_explicit = [(_SE_RE.search(t) or _EPW_RE.search(t) or _EPJ_RE.search(t)) is not None for _, t, _ in opts]
+        season_explicit = [_season_text(t) is not None and not ep_explicit[i] for i, (_, t, _) in enumerate(opts)]
+        n_ep = sum(ep_explicit)
+        n_season = sum(season_explicit)
+        hint = _select_hint(sel["attrs"])
+        mode = None
+        loose = False
+        if n_season and n_season * 2 >= total:
+            mode = "season"
+        elif n_ep and n_ep * 2 >= total:
+            mode = "episode"
+        elif hint:
+            mode = hint
+            loose = True
+        else:
+            urls = [u for _, _, u in opts if u]
+            if urls and len(urls) * 2 >= total:
+                if sum(1 for u in urls if _season_from_url(u) is not None and _ep_from_url(u) is None) * 2 >= len(urls):
+                    mode = "season"
+                    loose = True
+                elif sum(1 for u in urls if _ep_from_url(u) is not None) * 2 >= len(urls):
+                    mode = "episode"
+                    loose = True
+        if mode is None:
+            continue
+        w = _Walker(base)
+        for o, text, url in opts:
+            if mode == "season":
+                n = _season_option_number(o, text, url, loose)
+                if n is not None and url:
+                    w.links.setdefault(n, url)
+            else:
+                parsed = _ep_parse(text, loose)
+                season = None
+                if parsed is None:
+                    num = _ep_from_url(url)
+                    if num is None and loose:
+                        m = _NUM_RE.match(o["attrs"].get("value", ""))
+                        num = int(m.group(1)) if m and not m.group(2) else None
+                    if num is None:
+                        continue
+                    parsed = (None, num, "")
+                season, ep, title = parsed
+                if season is None:
+                    season = _season_from_url(url)
+                w.add(season, ep, title, url)
+        state.merge(w, "select")
 
 
 def extract(page, base_url=""):
@@ -815,6 +1101,15 @@ def extract(page, base_url=""):
                 _script_blob(state, attrs, text, base)
             except Exception:
                 continue
+        for scope in parsed.scopes:
+            try:
+                _run_blob(state, _scope_dict(scope), "microdata", base)
+            except Exception:
+                continue
+        try:
+            _selects(state, parsed.selects, base)
+        except Exception:
+            pass
         return state.result()
     except Exception:
         return _State().result()

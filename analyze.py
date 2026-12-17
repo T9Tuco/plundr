@@ -122,17 +122,42 @@ def analyse_page(page, final, forced_season=None, scope_base=None):
     return best
 
 
+PAGE_PARAM = re.compile(r"^(?:page|p|paged|seite|pg|pagina|pageno|pagenum)$", re.I)
+PAGE_PATH = re.compile(r"/(?:page|p|seite|pagina|pages)/\d+/?$", re.I)
+
+
+def page_key(url):
+    parts = urllib.parse.urlparse(url)
+    query = tuple(sorted((k, v) for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True) if not PAGE_PARAM.match(k)))
+    path = PAGE_PATH.sub("", parts.path).rstrip("/")
+    return parts.netloc.lower(), path, query
+
+
+def page_number(url):
+    parts = urllib.parse.urlparse(url)
+    for k, v in urllib.parse.parse_qsl(parts.query):
+        if PAGE_PARAM.match(k) and v.isdigit():
+            return int(v)
+    m = re.search(r"/(\d+)/?$", PAGE_PATH.search(parts.path).group(0)) if PAGE_PATH.search(parts.path) else None
+    return int(m.group(1)) if m else 1
+
+
 def next_pages(page, final):
     found = []
     for tag in NEXT_LINK.findall(page or ""):
         m = HREF.search(tag)
         if m:
             found.append(urllib.parse.urljoin(final, htmllib.unescape(m.group(1))))
+    mine = page_key(final)
+    for m in HREF.finditer(page or ""):
+        url = urllib.parse.urljoin(final, htmllib.unescape(m.group(1))).split("#")[0]
+        if url != final and urllib.parse.urlparse(url).scheme in ("http", "https") and page_key(url) == mine and page_number(url) != page_number(final):
+            found.append(url)
     seen = []
     for u in found:
         if u not in seen:
             seen.append(u)
-    return seen
+    return sorted(seen, key=page_number)
 
 
 def merge(into, episodes):

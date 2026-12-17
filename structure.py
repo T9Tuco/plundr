@@ -18,10 +18,10 @@ SEASON_WORDS = (
 )
 EPISODE_WORDS = (
     "episode|episodes|folge|folgen|épisode|episodio|episódio|capitulo|capítulo|cap|aflevering|afl|odcinek|odc|bölüm|bolum|avsnitt|afsnit|jakso|"
-    "серия|серія|эпизод|ep|eps|épis|epizoda|epizód|díl|dil|rész|resz|话|話|集|화|ova|oad|special|spezial"
+    "серия|серія|эпизод|seriya|serija|seria|ep|eps|épis|epizoda|epizód|díl|dil|rész|resz|话|話|集|화|ova|oad|special|spezial"
 )
 EPISODE_STRONG = (
-    "episode|episodes|folge|folgen|épisode|episodio|episódio|capitulo|capítulo|aflevering|odcinek|bölüm|avsnitt|afsnit|jakso|серия|серія|эпизод|ep|eps|epizoda|díl|rész|話|话|集|화"
+    "episode|episodes|folge|folgen|épisode|episodio|episódio|capitulo|capítulo|aflevering|odcinek|bölüm|avsnitt|afsnit|jakso|серия|серія|эпизод|seriya|serija|ep|eps|epizoda|díl|rész|話|话|集|화"
 )
 
 SEASON_PREFIX = re.compile(r"^\W*(?:" + SEASON_WORDS + r")\.?\s*[#:.\-]?\s*(\d{1,3})(?!\d)", re.I)
@@ -39,9 +39,10 @@ SXE_TEXT = re.compile(r"s\s*0*(\d{1,2})\s*[-_. ]?\s*e\s*0*(\d{1,4})(?!\d)", re.I
 
 URL_SXE = re.compile(r"(?<![a-z0-9])s(\d{1,2})[-_ .]?e(\d{1,4})(?![0-9])")
 URL_NXN = re.compile(r"(?<![0-9a-z])(\d{1,2})x(\d{2,4})(?![0-9])")
-URL_SEASON = re.compile(r"(?:" + SEASON_WORDS + r")[-_/=. ]?(\d{1,3})(?![0-9])")
-URL_EPISODE = re.compile(r"(?:" + EPISODE_WORDS + r")[-_/=. ]?(\d{1,4})(?![0-9])")
+URL_SEASON = re.compile(r"(?<![a-zà-ÿ])(?:" + SEASON_WORDS + r")[-_/=. ]?(\d{1,3})(?![0-9])")
+URL_EPISODE = re.compile(r"(?<![a-zà-ÿ])(?:" + EPISODE_WORDS + r")[-_/=. ]?(\d{1,4})(?![0-9])")
 URL_E_ONLY = re.compile(r"(?<![a-z0-9])e(\d{1,4})(?![0-9a-z])")
+URL_S_SEG = re.compile(r"/s(\d{1,2})/(?:episode-?|ep-?|e-?)?(\d{1,4})(?![0-9])")
 URL_SPECIAL = re.compile(r"(?:^|[/=?&-])(?:film|movie|special|ova|oad)s?[-_/=. ]?(\d{1,3})(?![0-9])")
 URL_SPECIAL_DIR = re.compile(r"/(?:filme|movies|specials|ovas?)/?$")
 URL_SEASON_SEG = re.compile(r"^(?:" + SEASON_WORDS + r")[-_.]?(\d{1,3})$")
@@ -60,6 +61,9 @@ TITLE_CLASS = {"title", "name", "label", "caption", "episode-title", "ep-title",
 PAGINATION = re.compile(r"(?:[?&/](?:page|p|paged|seite|pg|pagina)[=/-]?\d+|/page/\d+)", re.I)
 MEDIA_EXT = re.compile(r"\.(?:jpe?g|png|gif|webp|svg|pdf|zip|mp3|css|js)(?:\?|$)", re.I)
 PAGE_WORDS = re.compile(r"(?:^|[/_-])(?:page|p|paged|seite|pagina|archive|tag|category|cat|author|search|photo|photos|image|images|gallery|product|products|item|items|post|posts|article|articles|news|blog|forum|thread|topic)(?:[/_-]|$)", re.I)
+
+
+STOP_GROW = {"body", "html", "#root", "ul", "ol", "dl", "table", "tbody", "thead", "tfoot", "main", "select", "nav", "menu"}
 
 
 class Node:
@@ -197,7 +201,7 @@ def season_of_label(text):
 
 
 def season_from_special_label(text):
-    return bool(re.fullmatch(r"\W*(?:filme|movies|specials?|ovas?|extras|bonus|sonderfolgen)\W*", text or "", re.I))
+    return bool(re.fullmatch(r"\W*(?:filme|movies|specials?|spezial|ovas?|oads?|extras|bonus|sonderfolgen|especiales|especial|speciali|spéciaux|speciaux|spécial|スペシャル|特別編|特典|映画|劇場版|特别篇|스페셜|спешл|спецвыпуски|specjalne|özel)\W*", text or "", re.I))
 
 
 def episode_of_label(text):
@@ -227,6 +231,18 @@ def has_episode_word(text):
     return bool(re.search(r"(?<![a-zà-ÿ])(?:" + EPISODE_WORDS + r")(?![a-zà-ÿ])", text or "", re.I))
 
 
+def labelled(text):
+    text = (text or "").strip()
+    if not text or len(text) > 160:
+        return False
+    if SXE_TEXT.match(text):
+        return True
+    for rx in (EPISODE_PREFIX, EPISODE_JP, EPISODE_CODE):
+        if rx.match(text):
+            return True
+    return bool(EPISODE_TAIL.match(text))
+
+
 def classify_href(href):
     key = urllib.parse.unquote(href).lower()
     parts = urllib.parse.urlparse(key)
@@ -239,6 +255,9 @@ def classify_href(href):
     if season and episode:
         return int(season.group(1)), int(episode.group(1))
     m = URL_NXN.search(key)
+    if m:
+        return int(m.group(1)), int(m.group(2))
+    m = URL_S_SEG.search(key)
     if m:
         return int(m.group(1)), int(m.group(2))
     special = URL_SPECIAL.search(key)
@@ -256,10 +275,22 @@ def classify_href(href):
     return None, None
 
 
+SLUG_TAIL = re.compile(r"^(.*#)[-_.]+[^#/]*$")
+SLUG_ONLY = re.compile(r"^[^#/]{4,}$")
+
+
 def skeleton(url):
     parts = urllib.parse.urlparse(url)
     text = urllib.parse.unquote(parts.path + ("?" + parts.query if parts.query else ""))
-    return parts.netloc.lower() + re.sub(r"\d+", "#", text.lower())
+    sk = re.sub(r"\d+", "#", text.lower())
+    head, sep, last = sk.rpartition("/")
+    if sep and "#" in head and SLUG_ONLY.match(last) and "?" not in last:
+        last = "*"
+    elif sep and "?" not in last:
+        m = SLUG_TAIL.match(last)
+        if m and not re.search(r"\.(?:html?|php|aspx?)$", last):
+            last = m.group(1) + "*"
+    return parts.netloc.lower() + head + sep + last
 
 
 def is_noise_node(node):
@@ -316,7 +347,7 @@ def grow_items(links):
     for link in links:
         cur = link.node
         limit = 0
-        while cur.parent is not None and cur.parent.tag not in ("body", "html", "#root") and limit < 8:
+        while cur.parent is not None and cur.parent.tag not in STOP_GROW and limit < 8:
             parent = cur.parent
             urls = set()
             for d in descendants(parent):
@@ -522,10 +553,11 @@ def build_group(group, base_url, season_default):
     group.cover = explicit / n
     word_hits = 0
     for link, season, episode, title in rows:
-        if link.season_url is not None or (link.episode_url is not None and URL_EPISODE.search(urllib.parse.unquote(link.url).lower())) or has_episode_word(link.text) or has_episode_word(node_text(link.item)[:60]):
+        if link.season_url is not None or (link.episode_url is not None and URL_EPISODE.search(urllib.parse.unquote(link.url).lower())) or labelled(link.text) or labelled(node_text(link.item)):
             word_hits += 1
     ctx_hits = sum(1 for r in rows if r[1] is not None)
-    group.evidence = max(word_hits / n, 0.7 * ctx_hits / n if group.cover >= 0.5 else 0.0)
+    ordered_ctx = 0.6 * ctx_hits / n if n >= 6 and ctx_hits / n >= 0.8 else 0.0
+    group.evidence = max(word_hits / n, 0.7 * ctx_hits / n if group.cover >= 0.5 else 0.0, ordered_ctx)
     nums = {}
     for link, season, episode, title in rows:
         nums.setdefault(season if season is not None else season_default, []).append(episode)

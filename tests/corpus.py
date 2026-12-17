@@ -421,3 +421,122 @@ paged("relnext", 24, 12)
 paged("query", 30, 10)
 paged("path", 18, 9)
 paged("relnext", 25, 10, hard=True, two=True)
+
+
+def jq(v):
+    return json.dumps(v, ensure_ascii=False)
+
+
+def js(v):
+    return "[" + ",".join("{" + ",".join(f"{k}:{x}" if isinstance(x, int) else f"{k}:'{x}'" for k, x in d.items()) + "}" for d in v) + "]"
+
+
+def flat(eps):
+    return [e for s in sorted(eps) for e in eps[s]]
+
+
+def data_case(kind, lang="en", st="en", seasons=None, dom=False, hard=False, rel=False):
+    i = len(CASES)
+    name = name_of(i)
+    sl = slugify(name)
+    seasons = seasons or S2
+    eps = mkeps(i, st, sl, seasons, "" if rel else D)
+    if kind == "api":
+        for e in flat(eps):
+            e["href"] = e["path"].lstrip("/")
+    shell = '<div id="app"></div>'
+    head = script = ""
+    if kind in ("jsonld", "jsonld_graph"):
+        if kind == "jsonld":
+            ld = {"@context": "https://schema.org", "@type": "TVSeries", "name": name, "startDate": "2019-04-02",
+                  "containsSeason": [{"@type": "TVSeason", "seasonNumber": s, "numberOfEpisodes": len(v),
+                                      "episode": [{"@type": "TVEpisode", "episodeNumber": e["n"], "name": e["t"], "url": e["href"]} for e in v]} for s, v in sorted(eps.items())]}
+        else:
+            ld = {"@context": "https://schema.org", "@graph": [{"@type": "TVSeries", "name": name}] + [
+                {"@type": "TVEpisode", "episodeNumber": e["n"], "name": e["t"], "url": e["href"], "partOfSeason": {"@type": "TVSeason", "seasonNumber": e["s"]}} for e in flat(eps)]}
+        head = f'<script type="application/ld+json">{jq(ld)}</script>'
+        if dom:
+            shell = SECT["tabs"](secs_of(eps), it_li, lang, "ep_dash", False)
+    elif kind == "micro":
+        shell = f'<div itemscope itemtype="https://schema.org/TVSeries"><meta itemprop="name" content="{esc(name)}">' + "".join(
+            f'<div itemprop="containsSeason" itemscope itemtype="https://schema.org/TVSeason"><meta itemprop="seasonNumber" content="{s}">' + "".join(
+                f'<div itemprop="episode" itemscope itemtype="https://schema.org/TVEpisode"><meta itemprop="episodeNumber" content="{nf(e["n"])}"><a itemprop="url" href="{esc(e["href"])}"><span itemprop="name">{e["t"]}</span></a></div>' for e in v) + "</div>"
+            for s, v in sorted(eps.items())) + "</div>"
+    elif kind == "next":
+        nd = {"props": {"pageProps": {"show": {"title": name, "seasons": [{"number": s, "episodes": [{"number": e["n"], "title": e["t"], "href": e["href"]} for e in v]} for s, v in sorted(eps.items())]}}}, "page": "/[slug]", "buildId": "k3j2h"}
+        script = f'<script id="__NEXT_DATA__" type="application/json">{jq(nd)}</script>'
+    elif kind == "next_alt":
+        nd = {"props": {"pageProps": {"data": {"name": name, "seasonList": [{"seasonNumber": s, "items": [{"episodeNumber": e["n"], "name": e["t"], "path": e["href"]} for e in v]} for s, v in sorted(eps.items())]}}}}
+        script = f'<script id="__NEXT_DATA__" type="application/json">{jq(nd)}</script>'
+    elif kind == "state":
+        stt = {"series": {"name": name}, "episodesBySeason": {str(s): [{"ep": e["n"], "t": e["t"], "u": e["href"]} for e in v] for s, v in sorted(eps.items())}}
+        script = f"<script>window.__INITIAL_STATE__ = {jq(stt)};window.__ready = true;</script>"
+    elif kind == "const":
+        script = "<script>const episodes = " + js([{"season": e["s"], "episode": e["n"], "title": e["t"], "url": e["href"]} for e in flat(eps)]) + ";\nrender(episodes);</script>"
+    elif kind == "const_split":
+        script = "<script>" + "".join(f"const season{s} = " + js([{"n": e["n"], "title": e["t"], "link": e["href"]} for e in v]) + ";\n" for s, v in sorted(eps.items())) + "const seasons = [season1, season2];</script>"
+    elif kind == "json":
+        script = '<script type="application/json" id="ep-data">' + jq([{"s": e["s"], "e": e["n"], "title": e["t"], "link": e["href"]} for e in flat(eps)]) + "</script>"
+    elif kind == "attr":
+        shell = f'<div id="app" data-episodes="{esc(jq([{"season": e["s"], "number": e["n"], "name": e["t"], "url": e["href"]} for e in flat(eps)]))}"></div>'
+    elif kind == "li_attr":
+        shell = it_data(flat(eps), lang, "ep_dash")
+    elif kind == "api":
+        script = '<script type="application/json" data-api="episodes">' + jq({"data": [{"id": 1000 + j, "season_number": e["s"], "episode_number": e["n"], "name": e["t"], "path": e["href"]} for j, e in enumerate(flat(eps))], "meta": {"total": len(flat(eps))}}) + "</script>"
+    start = D + home(st, sl)
+    page = doc(i, name, shell + script, lang, st, sl, 1, head=head)
+    add(f"data-{i:02d}-{kind}{'-dom' if dom else ''}{'-rel' if rel else ''}", f"embedded {kind} data, urls {'relative' if rel else 'absolute'}", start, {start: page}, eps, name, hard)
+
+
+data_case("jsonld")
+data_case("jsonld", dom=True, st="sxe", seasons={1: 8, 2: 8, 3: 8})
+data_case("jsonld", rel=True, st="opaque")
+data_case("jsonld_graph", hard=True)
+data_case("micro")
+data_case("micro", lang="de", st="de", seasons={1: 10, 2: 10, 3: 10}, rel=True)
+data_case("next")
+data_case("next_alt", st="opaque", rel=True)
+data_case("state", hard=True)
+data_case("const", st="q")
+data_case("const_split", hard=True)
+data_case("json", lang="fr", st="fr")
+data_case("attr")
+data_case("li_attr", st="sxe", seasons={1: 12, 2: 12, 3: 12})
+data_case("api", st="opaque", rel=True, hard=True)
+
+
+def hash_case(kind, hard=True):
+    i = len(CASES)
+    name = name_of(i)
+    sl = slugify(name)
+    seasons = {1: 12} if kind == "single" else {1: 10, 2: 12}
+    eps = mkeps(i, "en", sl, seasons, "")
+    for e in flat(eps):
+        e["href"] = f"#ep{e['n']}" if kind == "single" else (f"/stream/{sl}-{e['s']}-{e['n']}" if kind == "button" else f"#s{e['s']}e{e['n']}")
+    if kind == "button":
+        it = lambda v, l, f: "".join(f'<button class="ep" data-episode="{e["n"]}" data-src="{e["href"]}">E{e["n"]}</button>' for e in v)
+    else:
+        it = lambda v, l, f: "<ul>" + "".join(f'<li><a href="{e["href"]}" data-season="{e["s"]}" data-episode="{e["n"]}">{label("en", "ep_dash", e["n"], e["t"])}</a></li>' for e in v) + "</ul>"
+    body = SECT["tabs" if kind != "single" else "none"](secs_of(eps), it, "en", "ep_dash", False)
+    start = D + home("en", sl)
+    add(f"hash-{i:02d}-{kind}", f"single page app navigation by {kind}", start, {start: doc(i, name, body, "en", "en", sl, 1)}, eps, name, hard)
+
+
+hash_case("single")
+hash_case("multi")
+hash_case("button")
+
+
+def absolute(item, total, hard=False, lang="en"):
+    i = len(CASES)
+    name = name_of(i)
+    sl = slugify(name)
+    eps = mkeps(i, "abs", sl, {1: total}, "" if i % 2 else D)
+    body = f"<h2>All episodes</h2>" + ITEM[item](eps[1], lang, "ep_dash")
+    start = D + "/" + sl
+    add(f"absolute-{i:02d}-{item}-{total}", f"absolute numbering 1..{total}, no seasons", start, {start: doc(i, name, body, lang, "abs", sl, 1)}, eps, name, hard)
+
+
+absolute("li", 80)
+absolute("grid", 80, hard=True)
+absolute("table", 52, lang="ja")

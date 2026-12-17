@@ -7,8 +7,10 @@ import structure
 
 try:
     import embedded
+    import valued
 except ImportError:
     embedded = None
+    valued = None
 
 MAX_PAGES = 40
 MAX_PAGINATION = 15
@@ -138,6 +140,10 @@ def analyse_page(page, final, forced_season=None, scope_base=None):
             blobs = attribute_blobs(page)
             if blobs and not (data and data.get("episodes")):
                 data = embedded.extract("".join(f'<script type="application/json">{b}</script>' for b in blobs), final) or data
+            if not (data and len(data.get("episodes", [])) >= 3) and valued is not None:
+                shaped = valued.extract(page, final)
+                if len(shaped) >= 3:
+                    data = {"episodes": shaped, "season_links": dict((data or {}).get("season_links") or {}), "sources": ["value shape"], "name": (data or {}).get("name"), "year": (data or {}).get("year")}
         except Exception:
             data = None
         if data:

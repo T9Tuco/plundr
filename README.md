@@ -78,10 +78,12 @@ plundr
 `install.sh` links `plundr` and `movie` into `/usr/local/bin`.
 
 ## use it
-choose new download, paste a link (or several, separated by spaces), pick a hoster or `Automatic`, check the file name (add the year so Jellyfin finds it, like `Movie (2004)`), pick the audio track and the destination: the Jellyfin folder, local only, or both. then you are back in the menu and the download runs on its own. `plundr --resolve <link>` only prints the title and audio tracks of a link.
+choose new download and first say whether it is a movie or a series. for a movie paste a link (or several, separated by spaces), pick a hoster or `Automatic`, check the file name (add the year so Jellyfin finds it, like `Movie (2004)`), pick the audio track and the destination: the Jellyfin folder, local only, or both. then you are back in the menu and the download runs on its own. `plundr --resolve <link>` only prints the title and audio tracks of a link.
+
+for a series paste the page that lists the seasons and episodes. plundr analyses it, tells you how many seasons and episodes it found and how many per season, and starts only after you confirm. a page that plays a video directly belongs under movie.
 
 ## dry run
-type `movie.test` instead of a link and plundr pretends to be a site: two hosters, two audio tracks and an eight second clip made by ffmpeg. `series.test` does the same for a series with two seasons and five episodes. the clips go to test folders next to your library (`movies-test` and `tv-test`), never into it. use them to check the whole chain from the menu to the copy.
+type `movie.test` instead of a link and plundr pretends to be a site: two hosters, two audio tracks and an eight second clip made by ffmpeg. `series.test` does the same for a series with two seasons and five episodes, choose series for it. the clips go to test folders next to your library (`movies-test` and `tv-test`), never into it. use them to check the whole chain from the menu to the copy.
 
 ## configure
 the settings sit at the top of `movie.py`.

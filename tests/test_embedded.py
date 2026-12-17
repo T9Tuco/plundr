@@ -882,5 +882,183 @@ class Microdata(unittest.TestCase):
         self.assertEqual(embedded.extract(page, BASE)["episodes"], [])
 
 
+def select(options, **attrs):
+    a = "".join(' %s="%s"' % (k.replace("_", "-"), v) for k, v in attrs.items())
+    opts = "".join('<option value="%s">%s</option>' % (v, t) for v, t in options)
+    return "<select%s>%s</select>" % (a, opts)
+
+
+class SeasonDropdowns(unittest.TestCase):
+    def links(self, label, n=3):
+        opts = [("/show/s%d" % i, "%s %d" % (label, i)) for i in range(1, n + 1)]
+        return embedded.extract(doc(select(opts)), BASE)
+
+    def test_season_words_in_many_languages(self):
+        for label in ("Season", "Staffel", "Saison", "Temporada", "Stagione", "Seizoen", "Sezon", "Сезон", "Series"):
+            r = self.links(label)
+            self.assertEqual(sorted(r["season_links"]), [1, 2, 3], label)
+            self.assertEqual(r["season_links"][2], "https://tv.example/show/s2", label)
+            self.assertEqual(r["sources"], ["select"], label)
+
+    def test_japanese_labels(self):
+        for fmt in ("シーズン%d", "第%d期", "%d期"):
+            opts = [("/s%d" % i, fmt % i) for i in (1, 2)]
+            r = embedded.extract(doc(select(opts)), BASE)
+            self.assertEqual(sorted(r["season_links"]), [1, 2], fmt)
+
+    def test_number_before_word(self):
+        opts = [("/s1", "1. Staffel"), ("/s2", "2. Staffel")]
+        self.assertEqual(sorted(embedded.extract(doc(select(opts)), BASE)["season_links"]), [1, 2])
+
+    def test_fullwidth_digits(self):
+        opts = [("/s1", "シーズン１"), ("/s2", "シーズン２")]
+        self.assertEqual(sorted(embedded.extract(doc(select(opts)), BASE)["season_links"]), [1, 2])
+
+    def test_placeholder_option_is_skipped(self):
+        opts = [("", "Choose season"), ("/s1", "Season 1"), ("/s2", "Season 2")]
+        self.assertEqual(sorted(embedded.extract(doc(select(opts)), BASE)["season_links"]), [1, 2])
+
+    def test_plain_numbers_with_hint_and_urls(self):
+        opts = [("/s1", "1"), ("/s2", "2"), ("/s3", "3")]
+        r = embedded.extract(doc(select(opts, id="season-select")), BASE)
+        self.assertEqual(sorted(r["season_links"]), [1, 2, 3])
+
+    def test_plain_numbers_with_hint_via_class_and_aria(self):
+        opts = [("/s1", "1"), ("/s2", "2")]
+        for attr in ({"class_": "staffel-picker"}, {"aria_label": "Season"}, {"name": "seasonNo"}):
+            attr = {k.rstrip("_"): v for k, v in attr.items()}
+            r = embedded.extract(doc(select(opts, **attr)), BASE)
+            self.assertEqual(sorted(r["season_links"]), [1, 2], attr)
+
+    def test_plain_numbers_without_hint_are_ignored(self):
+        opts = [("10", "10"), ("20", "20"), ("50", "50")]
+        r = embedded.extract(doc(select(opts)), BASE)
+        self.assertEqual((r["episodes"], r["season_links"]), ([], {}))
+
+    def test_plain_number_values_without_urls_give_no_links(self):
+        opts = [("1", "Season 1"), ("2", "Season 2")]
+        r = embedded.extract(doc(select(opts)), BASE)
+        self.assertEqual(r["season_links"], {})
+        self.assertEqual(r["sources"], [])
+
+    def test_url_pattern_decides_without_hint(self):
+        opts = [("/show/staffel-1", "1"), ("/show/staffel-2", "2")]
+        r = embedded.extract(doc(select(opts)), BASE)
+        self.assertEqual(sorted(r["season_links"]), [1, 2])
+
+    def test_absolute_and_protocol_relative_values(self):
+        opts = [("https://videos.test/s1", "Season 1"), ("//videos.test/s2", "Season 2")]
+        r = embedded.extract(doc(select(opts)), BASE)
+        self.assertEqual(r["season_links"], {1: "https://videos.test/s1", 2: "https://videos.test/s2"})
+
+    def test_data_url_attribute(self):
+        page = doc('<select><option value="1" data-url="/s1">Season 1</option><option value="2" data-url="/s2">Season 2</option></select>')
+        self.assertEqual(sorted(embedded.extract(page, BASE)["season_links"]), [1, 2])
+
+    def test_option_end_tags_missing(self):
+        page = doc('<select><option value="/s1">Season 1<option value="/s2">Season 2</select>')
+        self.assertEqual(sorted(embedded.extract(page, BASE)["season_links"]), [1, 2])
+
+    def test_unclosed_select(self):
+        page = '<select><option value="/s1">Season 1<option value="/s2">Season 2'
+        self.assertEqual(sorted(embedded.extract(page, BASE)["season_links"]), [1, 2])
+
+    def test_language_and_quality_selects_are_ignored(self):
+        a = select([("de", "Deutsch"), ("en", "English")])
+        b = select([("720", "720p"), ("1080", "1080p")])
+        r = embedded.extract(doc(a, b), BASE)
+        self.assertEqual((r["episodes"], r["season_links"], r["sources"]), ([], {}, []))
+
+    def test_per_page_select_is_ignored(self):
+        r = embedded.extract(doc(select([("10", "10 per page"), ("25", "25 per page")])), BASE)
+        self.assertEqual(r["sources"], [])
+
+    def test_year_select_is_ignored(self):
+        r = embedded.extract(doc(select([("/y/2019", "2019"), ("/y/2020", "2020")])), BASE)
+        self.assertEqual(r["season_links"], {})
+
+    def test_season_select_with_zero(self):
+        opts = [("/s0", "Season 0"), ("/s1", "Season 1")]
+        self.assertEqual(sorted(embedded.extract(doc(select(opts)), BASE)["season_links"]), [0, 1])
+
+
+class EpisodeDropdowns(unittest.TestCase):
+    def eps(self, opts, **attrs):
+        return embedded.extract(doc(select(opts, **attrs)), BASE)["episodes"]
+
+    def test_episode_dash_title(self):
+        e = self.eps([("/e5", "Episode 5 - Tides"), ("/e6", "Episode 6 - Sunrise")])
+        self.assertEqual((e[0]["episode"], e[0]["title"], e[0]["url"]), (5, "Tides", "https://tv.example/e5"))
+        self.assertEqual(e[0]["source"], "select")
+
+    def test_folge_without_title(self):
+        e = self.eps([("/f5", "Folge 5"), ("/f6", "Folge 6")])
+        self.assertEqual([(x["episode"], x["title"]) for x in e], [(5, ""), (6, "")])
+
+    def test_dotted_number_with_title_needs_hint(self):
+        self.assertEqual(self.eps([("/a", "5. Tides"), ("/b", "6. Sunrise")]), [])
+        e = self.eps([("/a", "5. Tides"), ("/b", "6. Sunrise")], id="episode-select")
+        self.assertEqual([(x["episode"], x["title"]) for x in e], [(5, "Tides"), (6, "Sunrise")])
+
+    def test_ep_abbreviations(self):
+        for text in ("Ep. 3 Tides", "Ep 3: Tides", "E03 Tides", "EP3 - Tides", "Aflevering 3 Tides", "Odcinek 3 Tides", "Episodio 3 - Tides", "Эпизод 3 Tides"):
+            e = self.eps([("/x", text), ("/y", text.replace("3", "4"))])
+            self.assertEqual((e[0]["episode"], e[0]["title"]), (3, "Tides"), text)
+
+    def test_japanese_episode(self):
+        e = self.eps([("/a", "第5話 Tides"), ("/b", "第6話 Sunrise")])
+        self.assertEqual([x["episode"] for x in e], [5, 6])
+
+    def test_season_and_episode_code(self):
+        e = self.eps([("/a", "S02E05 - Tides"), ("/b", "S02E06 - Sunrise")])
+        self.assertEqual((e[0]["season"], e[0]["episode"], e[0]["title"]), (2, 5, "Tides"))
+
+    def test_season_from_url(self):
+        e = self.eps([("/show/staffel-3/episode-1", "Folge 1"), ("/show/staffel-3/episode-2", "Folge 2")])
+        self.assertEqual([x["season"] for x in e], [3, 3])
+
+    def test_plain_numbers_with_hint(self):
+        e = self.eps([("1", "1"), ("2", "2"), ("3", "3")], id="episodeSelect")
+        self.assertEqual([x["episode"] for x in e], [1, 2, 3])
+        self.assertTrue(all(x["url"] is None for x in e))
+
+    def test_plain_numbers_without_hint_ignored(self):
+        self.assertEqual(self.eps([("1", "1"), ("2", "2")]), [])
+
+    def test_episode_urls_without_text_numbers(self):
+        e = self.eps([("/show/episode-1", "Pilot 1"), ("/show/episode-2", "Tides 2")])
+        self.assertEqual([x["episode"] for x in e], [1, 2])
+
+    def test_mixed_all_option_is_skipped(self):
+        e = self.eps([("", "All episodes"), ("/e1", "Episode 1 - A"), ("/e2", "Episode 2 - B")])
+        self.assertEqual(len(e), 2)
+
+    def test_season_and_episode_selects_together(self):
+        page = doc(
+            select([("/s1", "Season 1"), ("/s2", "Season 2")], id="season"),
+            select([("/s1/e1", "Episode 1 - A"), ("/s1/e2", "Episode 2 - B")], id="episode"),
+        )
+        r = embedded.extract(page, BASE)
+        self.assertEqual(sorted(r["season_links"]), [1, 2])
+        self.assertEqual(len(r["episodes"]), 2)
+        self.assertEqual(r["sources"], ["select"])
+
+    def test_season_text_wins_over_season_hint_on_episodes(self):
+        e = self.eps([("/a", "Episode 1"), ("/b", "Episode 2")], id="season-episodes")
+        self.assertEqual(len(e), 2)
+
+    def test_dropdown_episode_merges_with_json(self):
+        a = blob({"episodes": [{"season": 1, "episode": 1, "title": "A", "url": "/s1/e1"}]})
+        b = select([("/s1/e1", "Episode 1 - A"), ("/s1/e2", "Episode 2 - B")], id="eps")
+        r = embedded.extract(doc(a, b), BASE)
+        self.assertEqual(len(r["episodes"]), 2)
+        self.assertEqual(r["sources"], ["json_script", "select"])
+
+    def test_huge_select_is_bounded(self):
+        opts = [("/e%d" % i, "Episode %d" % i) for i in range(1, 8000)]
+        r = embedded.extract(doc(select(opts)), BASE)
+        self.assertLessEqual(len(r["episodes"]), 5000)
+
+
 if __name__ == "__main__":
     unittest.main()

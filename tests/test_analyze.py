@@ -50,25 +50,25 @@ class FlatListTest(unittest.TestCase):
         self.assertEqual(show["warnings"], [])
 
     def test_english_urls(self):
-        body = links(1, 3, "season-{s}/episode-{e}") + links(2, 2, "season-{s}/episode-{e}")
+        body = links(1, 3, "season-{s}/episode-{e}") + links(2, 3, "season-{s}/episode-{e}")
         show = analyze.discover(stub({BASE: page(body)}), BASE)
-        self.assertEqual(counts(show), {1: 3, 2: 2})
+        self.assertEqual(counts(show), {1: 3, 2: 3})
 
     def test_season_and_episode_as_path_segments(self):
-        body = links(1, 2, "season/{s}/episode/{e}") + links(3, 2, "season/{s}/episode/{e}")
+        body = links(1, 3, "season/{s}/episode/{e}") + links(3, 3, "season/{s}/episode/{e}")
         show = analyze.discover(stub({BASE: page(body)}), BASE)
-        self.assertEqual(counts(show), {1: 2, 3: 2})
+        self.assertEqual(counts(show), {1: 3, 3: 3})
         self.assertTrue(any("missing between" in w for w in show["warnings"]))
 
     def test_s01e02_urls(self):
-        body = links(1, 3, "watch-s{s:02d}e{e:02d}") + links(2, 2, "watch-s{s:02d}e{e:02d}")
+        body = links(1, 3, "watch-s{s:02d}e{e:02d}") + links(2, 3, "watch-s{s:02d}e{e:02d}")
         show = analyze.discover(stub({BASE: page(body)}), BASE)
-        self.assertEqual(counts(show), {1: 3, 2: 2})
+        self.assertEqual(counts(show), {1: 3, 2: 3})
 
     def test_1x02_urls(self):
-        body = links(1, 2, "{s}x{e:02d}") + links(2, 2, "{s}x{e:02d}")
+        body = links(1, 3, "{s}x{e:02d}") + links(2, 3, "{s}x{e:02d}")
         show = analyze.discover(stub({BASE: page(body)}), BASE)
-        self.assertEqual(counts(show), {1: 2, 2: 2})
+        self.assertEqual(counts(show), {1: 3, 2: 3})
 
     def test_german_folge_urls(self):
         body = links(1, 3, "staffel-{s}/folge-{e}")
@@ -135,19 +135,19 @@ class OverviewTest(unittest.TestCase):
     def test_season_pages_without_season_in_their_episode_links(self):
         pages = {
             BASE: page(f'<a href="{BASE}/staffel-1">Staffel 1</a>'),
-            f"{BASE}/staffel-1": page(links(1, 2, "episode-{e}")),
+            f"{BASE}/staffel-1": page(links(1, 3, "episode-{e}")),
         }
         show = analyze.discover(stub(pages), BASE)
-        self.assertEqual(counts(show), {1: 2})
+        self.assertEqual(counts(show), {1: 3})
 
     def test_specials_page_becomes_season_zero(self):
         pages = {
             BASE: page(f'<a href="{BASE}/staffel-1">Staffel 1</a><a href="{BASE}/filme">Filme</a>'),
-            f"{BASE}/staffel-1": page(links(1, 2)),
+            f"{BASE}/staffel-1": page(links(1, 3)),
             f"{BASE}/filme": page("".join(f'<a href="{BASE}/filme/film-{n}">Film {n}</a>' for n in (1, 2))),
         }
         show = analyze.discover(stub(pages), BASE)
-        self.assertEqual(counts(show), {0: 2, 1: 2})
+        self.assertEqual(counts(show), {0: 2, 1: 3})
 
     def test_page_limit_is_respected(self):
         n = analyze.MAX_PAGES + 10
@@ -212,22 +212,22 @@ class RejectionTest(unittest.TestCase):
         self.assertIsNone(analyze.discover(stub({BASE: page(body)}), BASE))
 
     def test_unsafe_schemes_are_ignored(self):
-        body = '<a href="javascript:play(1)">Episode 1</a><a href="mailto:a@b.c">Episode 2</a>' + links(1, 2)
+        body = '<a href="javascript:play(1)">Episode 1</a><a href="mailto:a@b.c">Episode 2</a>' + links(1, 3)
         show = analyze.discover(stub({BASE: page(body)}), BASE)
-        self.assertEqual(counts(show), {1: 2})
+        self.assertEqual(counts(show), {1: 3})
 
     def test_a_single_link_is_not_enough(self):
         self.assertIsNone(analyze.discover(stub({BASE: page(links(1, 1))}), BASE))
 
     def test_absurd_numbers_are_dropped(self):
-        body = links(1, 2) + f'<a href="{BASE}/staffel-1/episode-99999">x</a><a href="{BASE}/staffel-500/episode-1">x</a>'
+        body = links(1, 3) + f'<a href="{BASE}/staffel-1/episode-99999">x</a><a href="{BASE}/staffel-500/episode-1">x</a>'
         show = analyze.discover(stub({BASE: page(body)}), BASE)
-        self.assertEqual(counts(show), {1: 2})
+        self.assertEqual(counts(show), {1: 3})
 
     def test_episode_zero_is_dropped_outside_specials(self):
-        body = links(1, 2) + f'<a href="{BASE}/staffel-1/episode-0">x</a>'
+        body = links(1, 3) + f'<a href="{BASE}/staffel-1/episode-0">x</a>'
         show = analyze.discover(stub({BASE: page(body)}), BASE)
-        self.assertEqual(counts(show), {1: 2})
+        self.assertEqual(counts(show), {1: 3})
 
     def test_broken_html_does_not_crash(self):
         analyze.discover(stub({BASE: "<a href=<<<>>>"}), BASE)
@@ -247,7 +247,7 @@ class WarningTest(unittest.TestCase):
         self.assertIn("Season 1 starts at episode 4", show["warnings"])
 
     def test_missing_season_is_named(self):
-        body = links(1, 2) + links(3, 2)
+        body = links(1, 3) + links(3, 2)
         show = analyze.discover(stub({BASE: page(body)}), BASE)
         self.assertIn("seasons 2 to 2 are missing between season 1 and 3", show["warnings"])
 

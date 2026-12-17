@@ -623,5 +623,173 @@ class Hostile(unittest.TestCase):
         self.assertEqual(r["episodes"], [])
 
 
+class WindowState(unittest.TestCase):
+    def test_initial_state_assignment(self):
+        page = doc(js('window.__INITIAL_STATE__ = {"episodes":[{"season":1,"episode":1,"title":"A","url":"/a"}]};'))
+        r = embedded.extract(page, BASE)
+        self.assertEqual(r["episodes"][0]["source"], "window_state")
+        self.assertEqual(r["sources"], ["window_state"])
+
+    def test_nuxt_assignment(self):
+        page = doc(js('window.__NUXT__={"data":{"show":{"seasons":[{"number":2,"episodes":[{"number":1,"title":"A"}]}]}}};'))
+        self.assertIsNotNone(find(embedded.extract(page, BASE), 2, 1))
+
+    def test_data_assignment(self):
+        page = doc(js('window.__DATA__ = {"episodes":[{"episode":4,"title":"A"}]}'))
+        self.assertEqual(embedded.extract(page, BASE)["episodes"][0]["episode"], 4)
+
+    def test_bare_assignment_without_window(self):
+        page = doc(js('__INITIAL_STATE__ = {"episodes":[{"episode":4,"title":"A"}]};'))
+        self.assertEqual(len(embedded.extract(page, BASE)["episodes"]), 1)
+
+    def test_bracket_assignment(self):
+        page = doc(js('window["__DATA__"] = {"episodes":[{"episode":4,"title":"A"}]};'))
+        self.assertEqual(len(embedded.extract(page, BASE)["episodes"]), 1)
+
+    def test_json_parse_form(self):
+        inner = json.dumps({"episodes": [{"episode": 2, "title": "Zwei"}]})
+        page = doc(js("window.__INITIAL_STATE__ = JSON.parse(%s);" % json.dumps(inner)))
+        self.assertEqual(embedded.extract(page, BASE)["episodes"][0]["title"], "Zwei")
+
+    def test_json_parse_single_quoted_with_escapes(self):
+        page = doc(js("window.__DATA__ = JSON.parse('{\\\"episodes\\\":[{\\\"episode\\\":2,\\\"title\\\":\\\"It\\'s\\\"}]}');"))
+        r = embedded.extract(page, BASE)
+        self.assertEqual(r["episodes"][0]["title"], "It's")
+
+    def test_nuxt_iife_is_skipped_without_error(self):
+        page = doc(js("window.__NUXT__=(function(a,b){return {episodes:[{episode:a,title:b}]}}(1,'x'));"))
+        self.assertEqual(embedded.extract(page, BASE)["episodes"], [])
+
+    def test_strings_with_braces_and_brackets(self):
+        page = doc(js('window.__DATA__ = {"episodes":[{"episode":1,"title":"a } ] ) \\" { ["},{"episode":2,"title":"b"}]};'))
+        self.assertEqual(len(embedded.extract(page, BASE)["episodes"]), 2)
+
+    def test_comparison_is_not_assignment(self):
+        page = doc(js('if (window.__DATA__ == {"episodes":[{"episode":1,"title":"A"}]}) {}'))
+        self.assertNotIn("window_state", embedded.extract(page, BASE)["sources"])
+
+    def test_unterminated_object_is_ignored(self):
+        page = doc(js('window.__DATA__ = {"episodes":[{"episode":1,"title":"A"}'))
+        self.assertEqual(embedded.extract(page, BASE)["episodes"], [])
+
+
+class InlineAssignments(unittest.TestCase):
+    def test_const_episodes_array(self):
+        page = doc(js('const episodes = [{"season":1,"episode":1,"title":"A","url":"/a"},{"season":1,"episode":2,"title":"B","url":"/b"}];'))
+        r = embedded.extract(page, BASE)
+        self.assertEqual(len(r["episodes"]), 2)
+        self.assertEqual(r["episodes"][0]["source"], "inline_js")
+        self.assertEqual(r["sources"], ["inline_js"])
+
+    def test_var_seasons_object_keyed_by_number(self):
+        page = doc(js('var seasons = {1: [{ep: 1, title: "A"}], 2: [{ep: 1, title: "B"}]};'))
+        r = embedded.extract(page, BASE)
+        self.assertEqual(find(r, 2, 1)["title"], "B")
+
+    def test_let_declaration(self):
+        page = doc(js('let episodeList = [{episode: 3, title: "C"}];'))
+        self.assertEqual(embedded.extract(page, BASE)["episodes"][0]["episode"], 3)
+
+    def test_object_property_form(self):
+        page = doc(js('app.init({ name: "x", episodes: [{episode: 1, title: "A"}, {episode: 2, title: "B"}], other: 1 });'))
+        self.assertEqual(len(embedded.extract(page, BASE)["episodes"]), 2)
+
+    def test_quoted_property_form(self):
+        page = doc(js('var cfg = {"episodes": [{"episode": 1, "title": "A"}]};'))
+        self.assertEqual(len(embedded.extract(page, BASE)["episodes"]), 1)
+
+    def test_single_quotes(self):
+        page = doc(js("var episodes = [{episode: 1, title: 'It\\'s here', url: '/a'}];"))
+        self.assertEqual(embedded.extract(page, BASE)["episodes"][0]["title"], "It's here")
+
+    def test_unquoted_keys_and_trailing_commas(self):
+        page = doc(js("var episodes = [{season: 1, episode: 1, title: 'A',}, {season: 1, episode: 2, title: 'B',},];"))
+        self.assertEqual(len(embedded.extract(page, BASE)["episodes"]), 2)
+
+    def test_numeric_unquoted_keys_in_records(self):
+        page = doc(js("var episodes = {1: {title: 'A'}, 2: {title: 'B'}};"))
+        self.assertEqual([e["episode"] for e in embedded.extract(page, BASE)["episodes"]], [1, 2])
+
+    def test_comments_inside_literal(self):
+        page = doc(js("var episodes = [ // first\n {episode: 1, /* t */ title: 'A'},\n];"))
+        self.assertEqual(len(embedded.extract(page, BASE)["episodes"]), 1)
+
+    def test_undefined_and_bang_values(self):
+        page = doc(js("var episodes = [{episode: 1, title: 'A', extra: undefined, flag: !0, off: !1}];"))
+        self.assertEqual(len(embedded.extract(page, BASE)["episodes"]), 1)
+
+    def test_hex_and_underscore_numbers(self):
+        page = doc(js("var episodes = [{episode: 0x0A, title: 'A'}, {episode: 1_1, title: 'B'}];"))
+        self.assertEqual([e["episode"] for e in embedded.extract(page, BASE)["episodes"]], [10, 11])
+
+    def test_backtick_strings(self):
+        page = doc(js("var episodes = [{episode: 1, title: `Back tick`}];"))
+        self.assertEqual(embedded.extract(page, BASE)["episodes"][0]["title"], "Back tick")
+
+    def test_hex_and_unicode_escapes(self):
+        page = doc(js("var episodes = [{episode: 1, title: 'A\\x41\\u00e9\\u{1F600}'}];"))
+        self.assertEqual(embedded.extract(page, BASE)["episodes"][0]["title"], "AA\u00e9\U0001F600")
+
+    def test_function_calls_make_literal_unusable(self):
+        page = doc(js("var episodes = [{episode: 1, title: 'A', date: new Date(2020, 1)}];"))
+        self.assertEqual(embedded.extract(page, BASE)["episodes"], [])
+
+    def test_never_evaluates_code(self):
+        page = doc(js("var episodes = [{episode: (function(){ throw 1 })(), title: 'A'}];"))
+        self.assertEqual(embedded.extract(page, BASE)["episodes"], [])
+
+    def test_unrelated_variable_names_are_ignored(self):
+        page = doc(js("var products = [{number: 1, title: 'Lamp', season: 1}];"))
+        self.assertEqual(embedded.extract(page, BASE)["episodes"], [])
+
+    def test_seasons_with_nested_episodes(self):
+        page = doc(js("var seasons = [{number: 1, url: '/s1', episodes: [{number: 1, title: 'A'}]}, {number: 2, url: '/s2', episodes: []}];"))
+        r = embedded.extract(page, BASE)
+        self.assertEqual(r["season_links"], {1: "https://tv.example/s1", 2: "https://tv.example/s2"})
+        self.assertEqual(len(r["episodes"]), 1)
+
+    def test_strings_with_script_text_and_brackets(self):
+        page = doc(js("var episodes = [{episode: 1, title: 'x ] } <script> // not a comment'}, {episode: 2, title: 'y'}];"))
+        self.assertEqual(len(embedded.extract(page, BASE)["episodes"]), 2)
+
+    def test_module_script_type(self):
+        page = doc('<script type="module">const episodes = [{episode: 1, title: "A"}];</script>')
+        self.assertEqual(len(embedded.extract(page, BASE)["episodes"]), 1)
+
+    def test_non_js_script_types_are_skipped(self):
+        page = doc('<script type="text/template">var episodes = [{episode: 1, title: "A"}];</script>')
+        self.assertEqual(embedded.extract(page, BASE)["episodes"], [])
+
+    def test_many_matches_do_not_hang(self):
+        page = doc(js("var episodes = [1];" * 5000))
+        self.assertEqual(embedded.extract(page, BASE)["episodes"], [])
+
+
+class MixedSources(unittest.TestCase):
+    def test_sources_in_order_of_discovery(self):
+        a = ld({"@type": "TVSeries", "name": "Aurora Falls", "startDate": "2019"})
+        b = blob({"episodes": [{"season": 1, "episode": 1, "title": "A", "url": "/a"}]})
+        c = js("var episodes = [{season: 1, episode: 2, title: 'B', url: '/b'}];")
+        r = embedded.extract(doc(a, b, c), BASE)
+        self.assertEqual(r["sources"], ["jsonld", "json_script", "inline_js"])
+        self.assertEqual(r["name"], "Aurora Falls")
+        self.assertEqual(len(r["episodes"]), 2)
+
+    def test_season_links_merge_across_sources(self):
+        a = blob({"seasons": [{"number": 1, "url": "/s1"}]})
+        b = js("var seasons = [{number: 2, url: '/s2'}];")
+        r = embedded.extract(doc(a, b), BASE)
+        self.assertEqual(sorted(r["season_links"]), [1, 2])
+
+    def test_broken_source_does_not_hide_good_one(self):
+        a = '<script type="application/ld+json">{broken</script>'
+        b = blob({"episodes": [{"episode": 1, "title": "A"}]})
+        self.assertEqual(len(embedded.extract(doc(a, b), BASE)["episodes"]), 1)
+
+    def test_name_from_untyped_series_object(self):
+        r = embedded.extract(doc(blob({"title": "Aurora Falls", "year": 2018, "episodes": [{"episode": 1, "title": "A"}]})), BASE)
+        self.assertEqual((r["name"], r["year"]), ("Aurora Falls", 2018))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -699,6 +699,7 @@ def _js_value_at(text, pos):
 
 def _script_js(state, text, base):
     count = 0
+    spans = []
     for m in _WIN_RE.finditer(text):
         count += 1
         if count > MAX_MATCHES:
@@ -706,6 +707,13 @@ def _script_js(state, text, base):
         value = _js_value_at(text, m.end())
         if value is not _FAIL:
             _run_blob(state, value, "window_state", base)
+        start = m.end()
+        while start < len(text) and text[start] in " \t\r\n":
+            start += 1
+        if start < len(text) and text[start] in "[{":
+            end = _balanced(text, start)
+            if end > 0:
+                spans.append((start, end))
     pos = 0
     count = 0
     while count < MAX_MATCHES:
@@ -713,6 +721,10 @@ def _script_js(state, text, base):
         if not m:
             break
         count += 1
+        covered = next((e for a, e in spans if a <= m.start() < e), None)
+        if covered is not None:
+            pos = covered
+            continue
         name = m.group(1)
         start = m.end()
         if not _INLINE_NAME.search(name):

@@ -1,0 +1,627 @@
+import json
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import embedded
+
+BASE = "https://tv.example/show/aurora-falls"
+
+
+def ld(obj):
+    return '<script type="application/ld+json">%s</script>' % json.dumps(obj)
+
+
+def js(text):
+    return "<script>%s</script>" % text
+
+
+def blob(obj):
+    return '<script type="application/json">%s</script>' % json.dumps(obj)
+
+
+def doc(*parts):
+    return "<html><head></head><body>%s</body></html>" % "".join(parts)
+
+
+def find(result, season, episode):
+    for e in result["episodes"]:
+        if e["season"] == season and e["episode"] == episode:
+            return e
+    return None
+
+
+class ResultShape(unittest.TestCase):
+    def test_empty_page_has_all_keys(self):
+        r = embedded.extract("", BASE)
+        self.assertEqual(
+            r, {"episodes": [], "season_links": {}, "name": None, "year": None, "sources": []}
+        )
+
+    def test_plain_html_has_no_results(self):
+        r = embedded.extract(doc("<h1>Hello</h1><p>nothing</p>"), BASE)
+        self.assertEqual(r["episodes"], [])
+        self.assertEqual(r["sources"], [])
+
+    def test_non_string_input(self):
+        for bad in (None, 5, [], {}):
+            self.assertEqual(embedded.extract(bad, BASE)["episodes"], [])
+
+    def test_bytes_input_is_decoded(self):
+        page = doc(ld({"@type": "TVEpisode", "episodeNumber": 1, "name": "Pilot", "url": "/e1"})).encode()
+        self.assertEqual(len(embedded.extract(page, BASE)["episodes"]), 1)
+
+    def test_none_base_url(self):
+        page = doc(ld({"@type": "TVEpisode", "episodeNumber": 1, "name": "Pilot", "url": "/e1"}))
+        r = embedded.extract(page, None)
+        self.assertEqual(r["episodes"][0]["url"], "/e1")
+
+    def test_oversized_page_ignored(self):
+        page = doc(ld({"@type": "TVEpisode", "episodeNumber": 1, "name": "Pilot"})) + "x" * (3 * 1024 * 1024)
+        self.assertEqual(embedded.extract(page, BASE)["episodes"], [])
+
+
+class JsonLd(unittest.TestCase):
+    def series(self):
+        return {
+            "@context": "https://schema.org",
+            "@type": "TVSeries",
+            "name": "Aurora Falls",
+            "startDate": "2019-04-01",
+            "containsSeason": [
+                {
+                    "@type": "TVSeason",
+                    "seasonNumber": 1,
+                    "url": "/aurora-falls/staffel-1",
+                    "episode": [
+                        {"@type": "TVEpisode", "episodeNumber": 1, "name": "Pilot", "url": "/aurora-falls/staffel-1/episode-1"},
+                        {"@type": "TVEpisode", "episodeNumber": 2, "name": "Tides", "url": "/aurora-falls/staffel-1/episode-2"},
+                    ],
+                },
+                {"@type": "TVSeason", "seasonNumber": 2, "url": "/aurora-falls/staffel-2"},
+            ],
+        }
+
+    def test_series_with_nested_seasons(self):
+        r = embedded.extract(doc(ld(self.series())), BASE)
+        self.assertEqual(len(r["episodes"]), 2)
+        self.assertEqual(find(r, 1, 2)["title"], "Tides")
+        self.assertEqual(find(r, 1, 2)["url"], "https://tv.example/aurora-falls/staffel-1/episode-2")
+        self.assertEqual(find(r, 1, 1)["source"], "jsonld")
+
+    def test_series_name_and_year(self):
+        r = embedded.extract(doc(ld(self.series())), BASE)
+        self.assertEqual(r["name"], "Aurora Falls")
+        self.assertEqual(r["year"], 2019)
+
+    def test_season_links_from_jsonld(self):
+        r = embedded.extract(doc(ld(self.series())), BASE)
+        self.assertEqual(
+            r["season_links"],
+            {1: "https://tv.example/aurora-falls/staffel-1", 2: "https://tv.example/aurora-falls/staffel-2"},
+        )
+
+    def test_sources_lists_jsonld(self):
+        r = embedded.extract(doc(ld(self.series())), BASE)
+        self.assertEqual(r["sources"], ["jsonld"])
+
+    def test_graph(self):
+        g = {"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "name": "TV"}, self.series()]}
+        r = embedded.extract(doc(ld(g)), BASE)
+        self.assertEqual(len(r["episodes"]), 2)
+        self.assertEqual(r["name"], "Aurora Falls")
+
+    def test_array_of_objects(self):
+        arr = [
+            {"@type": "TVEpisode", "episodeNumber": 1, "name": "A", "url": "/a", "partOfSeason": {"@type": "TVSeason", "seasonNumber": 3}},
+            {"@type": "TVEpisode", "episodeNumber": 2, "name": "B", "url": "/b", "partOfSeason": {"@type": "TVSeason", "seasonNumber": 3}},
+        ]
+        r = embedded.extract(doc(ld(arr)), BASE)
+        self.assertEqual(find(r, 3, 1)["title"], "A")
+        self.assertEqual(find(r, 3, 2)["title"], "B")
+
+    def test_part_of_season_integer(self):
+        e = {"@type": "TVEpisode", "episodeNumber": 4, "name": "Four", "partOfSeason": 2}
+        self.assertIsNotNone(find(embedded.extract(doc(ld(e)), BASE), 2, 4))
+
+    def test_part_of_series_gives_name(self):
+        e = {
+            "@type": "TVEpisode",
+            "episodeNumber": 1,
+            "name": "Pilot",
+            "partOfSeason": {"@type": "TVSeason", "seasonNumber": 1},
+            "partOfSeries": {"@type": "TVSeries", "name": "Aurora Falls"},
+        }
+        r = embedded.extract(doc(ld(e)), BASE)
+        self.assertEqual(r["name"], "Aurora Falls")
+        self.assertEqual(len(r["episodes"]), 1)
+
+    def test_item_list_of_episodes(self):
+        il = {
+            "@type": "ItemList",
+            "name": "Episodes of Aurora Falls",
+            "itemListElement": [
+                {"@type": "ListItem", "position": 1, "item": {"@type": "TVEpisode", "name": "Pilot", "url": "/e1"}},
+                {"@type": "ListItem", "position": 2, "item": {"@type": "TVEpisode", "name": "Tides", "url": "/e2"}},
+            ],
+        }
+        r = embedded.extract(doc(ld(il)), BASE)
+        self.assertEqual([e["episode"] for e in r["episodes"]], [1, 2])
+        self.assertEqual(r["episodes"][1]["url"], "https://tv.example/e2")
+
+    def test_item_list_plain_url_items(self):
+        il = {
+            "@type": "ItemList",
+            "name": "Folgen",
+            "itemListElement": [
+                {"@type": "ListItem", "position": 1, "name": "Eins", "url": "https://tv.example/f1"},
+                {"@type": "ListItem", "position": 2, "name": "Zwei", "url": "https://tv.example/f2"},
+            ],
+        }
+        r = embedded.extract(doc(ld(il)), BASE)
+        self.assertEqual([e["title"] for e in r["episodes"]], ["Eins", "Zwei"])
+
+    def test_item_list_item_as_string_url(self):
+        il = {
+            "@type": "ItemList",
+            "name": "Episode list",
+            "itemListElement": [
+                {"@type": "ListItem", "position": 1, "item": "/episode-1", "name": "One"},
+                {"@type": "ListItem", "position": 2, "item": "/episode-2", "name": "Two"},
+            ],
+        }
+        r = embedded.extract(doc(ld(il)), BASE)
+        self.assertEqual(r["episodes"][0]["url"], "https://tv.example/episode-1")
+
+    def test_item_list_of_seasons(self):
+        il = {
+            "@type": "ItemList",
+            "itemListElement": [
+                {"@type": "ListItem", "position": 1, "item": {"@type": "TVSeason", "url": "/s1", "name": "Season 1"}},
+                {"@type": "ListItem", "position": 2, "item": {"@type": "TVSeason", "url": "/s2", "name": "Season 2"}},
+            ],
+        }
+        r = embedded.extract(doc(ld(il)), BASE)
+        self.assertEqual(r["season_links"], {1: "https://tv.example/s1", 2: "https://tv.example/s2"})
+        self.assertEqual(r["episodes"], [])
+
+    def test_breadcrumbs_are_not_episodes(self):
+        bc = {
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+                {"@type": "ListItem", "position": 1, "name": "Home", "item": "https://tv.example/"},
+                {"@type": "ListItem", "position": 2, "name": "Series", "item": "https://tv.example/series"},
+                {"@type": "ListItem", "position": 3, "name": "Aurora Falls", "item": "https://tv.example/series/aurora-falls"},
+            ],
+        }
+        self.assertEqual(embedded.extract(doc(ld(bc)), BASE)["episodes"], [])
+
+    def test_unrelated_item_list_is_not_episodes(self):
+        il = {
+            "@type": "ItemList",
+            "name": "Top products",
+            "itemListElement": [
+                {"@type": "ListItem", "position": 1, "name": "Lamp", "url": "https://shop.example/lamp"},
+                {"@type": "ListItem", "position": 2, "name": "Chair", "url": "https://shop.example/chair"},
+            ],
+        }
+        self.assertEqual(embedded.extract(doc(ld(il)), BASE)["episodes"], [])
+
+    def test_episode_without_number_but_typed(self):
+        e = {"@type": "TVEpisode", "name": "Special", "url": "/special"}
+        r = embedded.extract(doc(ld(e)), BASE)
+        self.assertEqual(r["episodes"][0]["episode"], None)
+        self.assertEqual(r["episodes"][0]["title"], "Special")
+
+    def test_type_as_list(self):
+        e = {"@type": ["Thing", "TVEpisode"], "episodeNumber": 7, "name": "Seven"}
+        self.assertEqual(len(embedded.extract(doc(ld(e)), BASE)["episodes"]), 1)
+
+    def test_year_from_date_published(self):
+        s = {"@type": "TVSeries", "name": "X Show", "datePublished": "2021-09-30T10:00:00Z"}
+        self.assertEqual(embedded.extract(doc(ld(s)), BASE)["year"], 2021)
+
+    def test_year_ignores_garbage(self):
+        s = {"@type": "TVSeries", "name": "X Show", "datePublished": "tomorrow"}
+        self.assertIsNone(embedded.extract(doc(ld(s)), BASE)["year"])
+
+    def test_two_ld_blocks(self):
+        a = ld({"@type": "TVEpisode", "episodeNumber": 1, "name": "A", "partOfSeason": 1})
+        b = ld({"@type": "TVEpisode", "episodeNumber": 2, "name": "B", "partOfSeason": 1})
+        self.assertEqual(len(embedded.extract(doc(a, b), BASE)["episodes"]), 2)
+
+    def test_ld_with_trailing_comma_is_tolerated(self):
+        page = doc('<script type="application/ld+json">{"@type":"TVEpisode","episodeNumber":1,"name":"A",}</script>')
+        self.assertEqual(len(embedded.extract(page, BASE)["episodes"]), 1)
+
+    def test_ld_with_html_comment_wrapper(self):
+        page = doc('<script type="application/ld+json"><!-- {"@type":"TVEpisode","episodeNumber":1,"name":"A"} --></script>')
+        self.assertEqual(len(embedded.extract(page, BASE)["episodes"]), 1)
+
+    def test_season_dict_keyed_by_number(self):
+        data = {
+            "@type": "TVSeries",
+            "name": "Keyed",
+            "season": [
+                {"@type": "TVSeason", "seasonNumber": "1", "episode": [{"@type": "TVEpisode", "episodeNumber": "1", "name": "A"}]},
+                {"@type": "TVSeason", "seasonNumber": "2", "episode": [{"@type": "TVEpisode", "episodeNumber": "1", "name": "B"}]},
+            ],
+        }
+        r = embedded.extract(doc(ld(data)), BASE)
+        self.assertEqual(find(r, 1, 1)["title"], "A")
+        self.assertEqual(find(r, 2, 1)["title"], "B")
+
+
+class NextData(unittest.TestCase):
+    def page(self, data):
+        return doc('<script id="__NEXT_DATA__" type="application/json">%s</script>' % json.dumps(data))
+
+    def test_nested_seasons_with_episode_lists(self):
+        data = {
+            "props": {
+                "pageProps": {
+                    "show": {
+                        "title": "Aurora Falls",
+                        "year": 2020,
+                        "seasons": [
+                            {"number": 1, "episodes": [{"number": 1, "title": "Pilot", "slug": "/aurora/1/1"}, {"number": 2, "title": "Tides", "slug": "/aurora/1/2"}]},
+                            {"number": 2, "episodes": [{"number": 1, "title": "Back", "slug": "/aurora/2/1"}]},
+                        ],
+                    }
+                }
+            }
+        }
+        r = embedded.extract(self.page(data), BASE)
+        self.assertEqual(len(r["episodes"]), 3)
+        self.assertEqual(find(r, 2, 1)["title"], "Back")
+        self.assertEqual(find(r, 2, 1)["url"], "https://tv.example/aurora/2/1")
+        self.assertEqual(find(r, 2, 1)["source"], "next_data")
+        self.assertEqual(r["name"], "Aurora Falls")
+        self.assertEqual(r["year"], 2020)
+        self.assertIn("next_data", r["sources"])
+
+    def test_flat_list_with_season_keys(self):
+        data = {"props": {"pageProps": {"episodes": [
+            {"season": 1, "episode": 1, "title": "A", "url": "/a"},
+            {"season": 1, "episode": 2, "title": "B", "url": "/b"},
+            {"season": 2, "episode": 1, "title": "C", "url": "/c"},
+        ]}}}
+        r = embedded.extract(self.page(data), BASE)
+        self.assertEqual(find(r, 2, 1)["title"], "C")
+        self.assertEqual(len(r["episodes"]), 3)
+
+    def test_season_number_keys_alternatives(self):
+        for skey in ("seasonNumber", "season_number", "s", "seasonId"):
+            data = {"episodes": [{skey: 4, "episodeNumber": 3, "title": "T", "url": "/t"}]}
+            self.assertIsNotNone(find(embedded.extract(self.page(data), BASE), 4, 3), skey)
+
+    def test_episode_key_alternatives(self):
+        for ekey in ("episode", "episodeNumber", "episode_number", "ep", "number", "num", "index", "position", "no", "order", "sort", "e"):
+            data = {"episodes": [{"season": 1, ekey: 6, "title": "T", "url": "/t"}]}
+            self.assertIsNotNone(find(embedded.extract(self.page(data), BASE), 1, 6), ekey)
+
+    def test_title_key_alternatives(self):
+        for tkey in ("title", "name", "label", "headline"):
+            data = {"episodes": [{"episode": 1, tkey: "Hello"}]}
+            self.assertEqual(embedded.extract(self.page(data), BASE)["episodes"][0]["title"], "Hello", tkey)
+
+    def test_url_key_alternatives(self):
+        for ukey in ("url", "link", "href", "permalink"):
+            data = {"episodes": [{"episode": 1, "title": "T", ukey: "/x/1"}]}
+            self.assertEqual(embedded.extract(self.page(data), BASE)["episodes"][0]["url"], "https://tv.example/x/1", ukey)
+
+    def test_slug_only_when_path_like(self):
+        a = embedded.extract(self.page({"episodes": [{"episode": 1, "title": "T", "slug": "plain-slug"}]}), BASE)
+        b = embedded.extract(self.page({"episodes": [{"episode": 1, "title": "T", "slug": "show/e1"}]}), BASE)
+        c = embedded.extract(self.page({"episodes": [{"episode": 1, "title": "T", "slug": "/show/e1"}]}), BASE)
+        self.assertIsNone(a["episodes"][0]["url"])
+        self.assertEqual(b["episodes"][0]["url"], "https://tv.example/show/show/e1")
+        self.assertEqual(c["episodes"][0]["url"], "https://tv.example/show/e1")
+
+    def test_id_is_title_like_but_url_only_when_path_like(self):
+        r = embedded.extract(self.page({"episodes": [{"episode": 1, "id": 77}, {"episode": 2, "id": "/watch/9"}]}), BASE)
+        self.assertIsNone(r["episodes"][0]["url"])
+        self.assertEqual(r["episodes"][1]["url"], "https://tv.example/watch/9")
+
+    def test_season_objects_keyed_by_number(self):
+        data = {"seasons": {"1": [{"episode": 1, "title": "A"}], "2": [{"episode": 1, "title": "B"}]}}
+        r = embedded.extract(self.page(data), BASE)
+        self.assertEqual(find(r, 1, 1)["title"], "A")
+        self.assertEqual(find(r, 2, 1)["title"], "B")
+
+    def test_season_dict_with_episode_dict_by_number(self):
+        data = {"seasons": {"1": {"episodes": {"1": {"title": "A", "url": "/a"}, "2": {"title": "B", "url": "/b"}}}}}
+        r = embedded.extract(self.page(data), BASE)
+        self.assertEqual(find(r, 1, 2)["title"], "B")
+
+    def test_episodes_dict_keyed_by_number(self):
+        data = {"episodes": {"1": {"title": "A"}, "2": {"title": "B"}}}
+        r = embedded.extract(self.page(data), BASE)
+        self.assertEqual([e["episode"] for e in r["episodes"]], [1, 2])
+
+    def test_season_links_from_season_objects(self):
+        data = {"seasons": [{"number": 1, "url": "/s1", "title": "Season 1"}, {"number": 2, "url": "/s2", "title": "Season 2"}]}
+        r = embedded.extract(self.page(data), BASE)
+        self.assertEqual(r["season_links"], {1: "https://tv.example/s1", 2: "https://tv.example/s2"})
+        self.assertEqual(r["episodes"], [])
+
+    def test_season_without_number_uses_title_text(self):
+        data = {"seasons": [{"title": "Staffel 3", "url": "/s3"}]}
+        self.assertEqual(embedded.extract(self.page(data), BASE)["season_links"], {3: "https://tv.example/s3"})
+
+    def test_items_list_with_season_context(self):
+        data = {"seasons": [{"season": 2, "items": [{"number": 1, "title": "A"}, {"number": 2, "title": "B"}]}]}
+        r = embedded.extract(self.page(data), BASE)
+        self.assertEqual(find(r, 2, 2)["title"], "B")
+
+    def test_children_videos_entries_data_lists(self):
+        for lk in ("children", "videos", "entries", "data", "list"):
+            data = {"season": 1, lk: [{"number": 1, "title": "A"}]}
+            self.assertIsNotNone(find(embedded.extract(self.page(data), BASE), 1, 1), lk)
+
+
+class JsonScripts(unittest.TestCase):
+    def test_application_json_blob(self):
+        r = embedded.extract(doc(blob({"episodes": [{"season": 1, "episode": 1, "title": "A", "url": "/a"}]})), BASE)
+        self.assertEqual(r["episodes"][0]["source"], "json_script")
+        self.assertEqual(r["sources"], ["json_script"])
+
+    def test_text_json_type(self):
+        page = doc('<script type="text/json">{"episodes":[{"episode":1,"title":"A"}]}</script>')
+        self.assertEqual(len(embedded.extract(page, BASE)["episodes"]), 1)
+
+    def test_vendor_plus_json_type(self):
+        page = doc('<script type="application/vnd.show+json">{"episodes":[{"episode":1,"title":"A"}]}</script>')
+        self.assertEqual(len(embedded.extract(page, BASE)["episodes"]), 1)
+
+    def test_blob_may_be_a_list(self):
+        r = embedded.extract(doc(blob([{"season": 1, "episode": 1, "title": "A"}])), BASE)
+        self.assertEqual(len(r["episodes"]), 1)
+
+
+class Numbers(unittest.TestCase):
+    def run_one(self, rec):
+        rec = dict(rec, title=rec.get("title", "T"))
+        r = embedded.extract(doc(blob({"episodes": [rec]})), BASE)
+        return r["episodes"]
+
+    def test_string_numbers(self):
+        e = self.run_one({"season": "2", "episode": "05"})[0]
+        self.assertEqual((e["season"], e["episode"]), (2, 5))
+
+    def test_float_like_string(self):
+        e = self.run_one({"season": "1.0", "episode": "5.0"})[0]
+        self.assertEqual((e["season"], e["episode"]), (1, 5))
+
+    def test_float_value_whole(self):
+        self.assertEqual(self.run_one({"season": 1, "episode": 5.0})[0]["episode"], 5)
+
+    def test_decimal_kept_as_int_part_with_title(self):
+        e = self.run_one({"season": 1, "episode": "5.5", "title": "Extra"})[0]
+        self.assertEqual(e["episode"], 5)
+        self.assertEqual(e["title"], "Extra")
+
+    def test_decimal_dropped_without_title(self):
+        r = embedded.extract(doc(blob({"episodes": [{"season": 1, "episode": "5.5", "url": "/x"}]})), BASE)
+        self.assertEqual(r["episodes"], [])
+
+    def test_zero_episode_is_valid(self):
+        self.assertEqual(self.run_one({"season": 0, "episode": 0})[0]["episode"], 0)
+
+    def test_negative_and_garbage_numbers_rejected(self):
+        for bad in (-1, "abc", "", None, True, [1], 10 ** 9):
+            self.assertEqual(self.run_one({"season": 1, "episode": bad, "number": bad}), [], repr(bad))
+
+
+class RecordsWithoutUrls(unittest.TestCase):
+    def test_title_and_numbers_only(self):
+        r = embedded.extract(doc(blob({"episodes": [{"season": 1, "episode": 1, "title": "A"}, {"season": 1, "episode": 2, "title": "B"}]})), BASE)
+        self.assertEqual(len(r["episodes"]), 2)
+        self.assertIsNone(r["episodes"][0]["url"])
+
+    def test_dangerous_urls_are_dropped(self):
+        for bad in ("javascript:void(0)", "#", "data:text/plain,x", "mailto:a@b.test", ""):
+            r = embedded.extract(doc(blob({"episodes": [{"episode": 1, "title": "A", "url": bad}]})), BASE)
+            self.assertIsNone(r["episodes"][0]["url"], bad)
+
+    def test_localized_title_dict(self):
+        r = embedded.extract(doc(blob({"episodes": [{"episode": 1, "title": {"de": "Hallo", "en": "Hello"}}]})), BASE)
+        self.assertEqual(r["episodes"][0]["title"], "Hallo")
+
+
+class Urls(unittest.TestCase):
+    def one(self, url, base=BASE):
+        r = embedded.extract(doc(blob({"episodes": [{"episode": 1, "title": "A", "url": url}]})), base)
+        return r["episodes"][0]["url"]
+
+    def test_absolute(self):
+        self.assertEqual(self.one("https://videos.test/v/1"), "https://videos.test/v/1")
+
+    def test_root_relative(self):
+        self.assertEqual(self.one("/watch/1"), "https://tv.example/watch/1")
+
+    def test_relative(self):
+        self.assertEqual(self.one("e1", "https://tv.example/show/aurora/"), "https://tv.example/show/aurora/e1")
+
+    def test_protocol_relative(self):
+        self.assertEqual(self.one("//videos.test/v/2"), "https://videos.test/v/2")
+
+    def test_protocol_relative_on_http_base(self):
+        self.assertEqual(self.one("//videos.test/v/2", "http://tv.example/x"), "http://videos.test/v/2")
+
+    def test_query_only_relative(self):
+        self.assertEqual(self.one("?ep=3", "https://tv.example/show"), "https://tv.example/show?ep=3")
+
+
+class FalsePositives(unittest.TestCase):
+    def none(self, data):
+        r = embedded.extract(doc(blob(data)), BASE)
+        self.assertEqual(r["episodes"], [], data)
+        return r
+
+    def test_products(self):
+        self.none({"products": [{"id": 1, "name": "Lamp", "number": 1, "url": "/p/1"}, {"id": 2, "name": "Chair", "number": 2, "url": "/p/2"}]})
+
+    def test_gallery_images(self):
+        self.none({"images": [{"index": 1, "title": "Sunset", "url": "/img/1.jpg"}, {"index": 2, "title": "Beach", "url": "/img/2.jpg"}]})
+
+    def test_numbered_menu(self):
+        self.none({"menu": [{"order": 1, "label": "Home", "href": "/"}, {"order": 2, "label": "About", "href": "/about"}]})
+
+    def test_ranked_list(self):
+        self.none({"top": [{"position": 1, "name": "Alice", "link": "/u/alice"}, {"position": 2, "name": "Bob", "link": "/u/bob"}]})
+
+    def test_pagination(self):
+        self.none({"pages": [{"number": 1, "url": "/page/1"}, {"number": 2, "url": "/page/2"}]})
+
+    def test_items_list_without_season_context(self):
+        self.none({"items": [{"number": 1, "title": "Thing"}, {"number": 2, "title": "Other"}]})
+
+    def test_sibling_list_does_not_inherit_season(self):
+        data = {"season": 1, "episodes": [{"number": 1, "title": "A"}], "gallery": [{"number": 1, "title": "Pic", "url": "/g/1"}]}
+        r = embedded.extract(doc(blob(data)), BASE)
+        self.assertEqual([e["title"] for e in r["episodes"]], ["A"])
+
+    def test_actor_list_in_series_is_ignored(self):
+        data = {"@type": "TVSeries", "name": "S", "actor": [{"@type": "Person", "position": 1, "name": "Alice"}]}
+        r = embedded.extract(doc(ld(data)), BASE)
+        self.assertEqual(r["episodes"], [])
+
+    def test_season_object_not_taken_as_episode(self):
+        data = {"seasons": [{"number": 1, "title": "Season 1", "episodes": [{"number": 1, "title": "A"}]}]}
+        r = embedded.extract(doc(blob(data)), BASE)
+        self.assertEqual([(e["season"], e["episode"]) for e in r["episodes"]], [(1, 1)])
+
+    def test_episode_looking_name_is_accepted_without_context(self):
+        r = embedded.extract(doc(blob({"things": [{"number": 3, "name": "Episode 3", "url": "/x/episode-3"}]})), BASE)
+        self.assertEqual(len(r["episodes"]), 1)
+
+
+class Duplicates(unittest.TestCase):
+    def test_identical_records_collapse(self):
+        rec = {"season": 1, "episode": 1, "title": "A", "url": "/a"}
+        r = embedded.extract(doc(blob({"episodes": [rec, dict(rec), dict(rec)]})), BASE)
+        self.assertEqual(len(r["episodes"]), 1)
+
+    def test_same_data_in_jsonld_and_next_data(self):
+        a = ld({"@type": "TVEpisode", "episodeNumber": 1, "name": "A", "url": "/a", "partOfSeason": 1})
+        b = '<script id="__NEXT_DATA__" type="application/json">%s</script>' % json.dumps({"episodes": [{"season": 1, "episode": 1, "title": "A", "url": "/a"}]})
+        r = embedded.extract(doc(a, b), BASE)
+        self.assertEqual(len(r["episodes"]), 1)
+        self.assertEqual(r["sources"], ["jsonld", "next_data"])
+
+    def test_later_source_fills_missing_url(self):
+        a = blob({"episodes": [{"season": 1, "episode": 1, "title": "A"}]})
+        b = ld({"@type": "TVEpisode", "episodeNumber": 1, "name": "A", "url": "/a", "partOfSeason": 1})
+        r = embedded.extract(doc(a, b), BASE)
+        self.assertEqual(len(r["episodes"]), 1)
+        self.assertEqual(r["episodes"][0]["url"], "https://tv.example/a")
+
+    def test_unknown_season_upgraded_by_same_url(self):
+        a = blob({"episodes": [{"episode": 1, "title": "A", "url": "/a"}]})
+        b = blob({"episodes": [{"season": 2, "episode": 1, "title": "A", "url": "/a"}]})
+        r = embedded.extract(doc(a, b), BASE)
+        self.assertEqual(len(r["episodes"]), 1)
+        self.assertEqual(r["episodes"][0]["season"], 2)
+
+    def test_same_number_other_season_is_kept(self):
+        r = embedded.extract(doc(blob({"episodes": [{"season": 1, "episode": 1, "title": "A"}, {"season": 2, "episode": 1, "title": "B"}]})), BASE)
+        self.assertEqual(len(r["episodes"]), 2)
+
+    def test_first_season_link_wins(self):
+        a = blob({"seasons": [{"number": 1, "url": "/first"}]})
+        b = blob({"seasons": [{"number": 1, "url": "/second"}]})
+        self.assertEqual(embedded.extract(doc(a, b), BASE)["season_links"], {1: "https://tv.example/first"})
+
+
+class Malformed(unittest.TestCase):
+    def test_broken_json_blob(self):
+        for text in ('{"episodes": [', "{", "}{", "[[[[", '{"a": }', "not json", "null", "5", '"str"', ""):
+            page = doc('<script type="application/json">%s</script>' % text)
+            self.assertEqual(embedded.extract(page, BASE)["episodes"], [], text)
+
+    def test_unclosed_script(self):
+        page = '<html><script type="application/json">{"episodes":[{"episode":1,"title":"A"}]}'
+        self.assertEqual(len(embedded.extract(page, BASE)["episodes"]), 1)
+
+    def test_garbage_html(self):
+        page = "<<<>>><script <div></script></p></select><option>&&&;;;<!--"
+        self.assertEqual(embedded.extract(page, BASE)["episodes"], [])
+
+    def test_binary_like_text(self):
+        self.assertEqual(embedded.extract("\x00\x01\x02" * 1000, BASE)["episodes"], [])
+
+
+class Limits(unittest.TestCase):
+    def test_huge_nesting_is_ignored(self):
+        text = "[" * 5000 + "]" * 5000
+        page = doc('<script type="application/json">%s</script>' % text)
+        self.assertEqual(embedded.extract(page, BASE)["episodes"], [])
+
+    def test_depth_over_30_is_ignored(self):
+        inner = {"episodes": [{"episode": 1, "title": "Deep"}]}
+        for _ in range(40):
+            inner = {"x": inner}
+        self.assertEqual(embedded.extract(doc(blob(inner)), BASE)["episodes"], [])
+
+    def test_depth_within_limit_is_read(self):
+        inner = {"episodes": [{"episode": 1, "title": "Ok"}]}
+        for _ in range(10):
+            inner = {"x": inner}
+        self.assertEqual(len(embedded.extract(doc(blob(inner)), BASE)["episodes"]), 1)
+
+    def test_more_than_20000_records_are_ignored(self):
+        data = {"episodes": [{"season": 1, "episode": i, "title": "T"} for i in range(1, 20002)]}
+        self.assertEqual(embedded.extract(doc(blob(data)), BASE)["episodes"], [])
+
+    def test_20000_records_are_read(self):
+        data = {"episodes": [{"season": 1, "episode": i, "title": "T"} for i in range(1, 20001)]}
+        self.assertEqual(len(embedded.extract(doc(blob(data)), BASE)["episodes"]), 20000)
+
+
+class Hostile(unittest.TestCase):
+    def test_script_tag_text_inside_json_string(self):
+        data = {"episodes": [{"episode": 1, "title": "<\\/script><script>alert(1)</script>", "url": "/a"}]}
+        text = json.dumps(data).replace("</", "<\\/")
+        page = doc('<script type="application/json">%s</script>' % text)
+        r = embedded.extract(page, BASE)
+        self.assertEqual(len(r["episodes"]), 1)
+        self.assertIn("script", r["episodes"][0]["title"])
+
+    def test_unicode_titles(self):
+        data = {"episodes": [{"episode": 1, "title": "Größe \u00fcber alles \u2603 日本語 Привет", "url": "/a"}]}
+        r = embedded.extract(doc(blob(data)), BASE)
+        self.assertEqual(r["episodes"][0]["title"], "Größe \u00fcber alles \u2603 日本語 Привет")
+
+    def test_json_escapes_in_title(self):
+        page = doc('<script type="application/json">{"episodes":[{"episode":1,"title":"a\\"b\\\\c\\n\\u00e9\\ud83d\\ude00"}]}</script>')
+        self.assertEqual(embedded.extract(page, BASE)["episodes"][0]["title"], 'a"b\\c \u00e9\U0001F600')
+
+    def test_lone_surrogate_is_replaced(self):
+        page = doc('<script type="application/json">{"episodes":[{"episode":1,"title":"x\\ud800y"}]}</script>')
+        t = embedded.extract(page, BASE)["episodes"][0]["title"]
+        t.encode("utf-8")
+        self.assertEqual(t, "x\ufffdy")
+
+    def test_title_whitespace_and_entities(self):
+        data = {"episodes": [{"episode": 1, "title": "  Tom &amp;   Jerry \n "}]}
+        self.assertEqual(embedded.extract(doc(blob(data)), BASE)["episodes"][0]["title"], "Tom & Jerry")
+
+    def test_very_long_title_is_trimmed(self):
+        data = {"episodes": [{"episode": 1, "title": "x" * 5000}]}
+        self.assertLessEqual(len(embedded.extract(doc(blob(data)), BASE)["episodes"][0]["title"]), 300)
+
+    def test_prototype_like_keys(self):
+        data = {"__proto__": {"episodes": [{"episode": 1, "title": "A"}]}, "constructor": 1}
+        self.assertEqual(len(embedded.extract(doc(blob(data)), BASE)["episodes"]), 1)
+
+    def test_non_string_keys_and_values(self):
+        data = {"episodes": [{"episode": 1, "title": 12345, "url": ["x"]}, 5, None, "str", [1, 2]]}
+        r = embedded.extract(doc(blob(data)), BASE)
+        self.assertEqual(r["episodes"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -320,3 +320,104 @@ show("sv", "opaque", "tabsdt", "dup", "ep_dash", {1: 12, 2: 12})
 show("tr", "q", "h3", "rows", "pad", {1: 13, 2: 13})
 show("nl", "nl", "h2", "li", "Ep", {1: 10, 2: 10, 3: 10, 4: 10, 5: 10})
 show("en", "en", "h2", "li", "ep_dash", {1: rg(13, extra=(12.5,)), 2: 12}, hard=True)
+
+
+def surl(kind, sl, s):
+    return {"season": f"/{sl}/season-{s}" if s else f"/{sl}/specials", "de": f"/serie/{sl}/staffel-{s}" if s else f"/serie/{sl}/filme",
+            "q": f"/{sl}?season={s}", "n": f"/{sl}/{s}", "fr": f"/{sl}/saison-{s}"}[kind]
+
+
+def season_nav(kind, sl, l, ss, ova=False):
+    return '<nav class="season-nav">' + "".join(f'<a href="{esc(surl(kind, sl, s))}">{sw(l, s, ova)}</a>' for s in ss) + "</nav>"
+
+
+def crawl(lang, st, kind, seasons, item="li", fmt="ep_dash", hard=False, ova=False):
+    i = len(CASES)
+    name = name_of(i)
+    sl = slugify(name)
+    eps = mkeps(i, st, sl, seasons, D if i % 2 else "")
+    ss = sorted(eps)
+    ov = "<ul class=\"season-list\">" + "".join(
+        f'<li><a href="{esc(surl(kind, sl, s))}"><img src="/img/{sl}-{s}.jpg" alt="{sw(lang, s, ova)}"></a><a href="{esc(surl(kind, sl, s))}">{sw(lang, s, ova)}</a><span>{len(eps[s])} episodes</span></li>' for s in ss) + "</ul>"
+    start = D + home(st, sl) if kind not in ("q", "n") or st != "q" else D + f"/{sl}"
+    if kind in ("q", "n"):
+        start = D + f"/{sl}"
+    pages = {start: doc(i, name, ov, lang, st, sl, 1)}
+    for s in ss:
+        body = season_nav(kind, sl, lang, ss, ova) + f"<h2>{sw(lang, s, ova)}</h2>" + ITEM[item](eps[s], lang, fmt)
+        pages[D + surl(kind, sl, s)] = doc(i, name, body, lang, st, sl, 1)
+    add(f"crawl-{i:02d}-{lang}-{kind}-{item}", f"overview links to one page per season ({len(ss)} seasons), {kind} season urls", start, pages, eps, name, hard)
+
+
+crawl("en", "en", "season", {1: 12, 2: 13, 3: 8})
+crawl("de", "de", "de", {1: 12, 2: 12, 3: 12, 4: 6})
+crawl("en", "q", "q", {1: 10, 2: 10})
+crawl("fr", "fr", "fr", {1: 8, 2: 8, 3: 8, 4: 8, 5: 8})
+crawl("es", "es", "season", {1: 13, 2: 13, 3: 13}, "table", "pad")
+crawl("en", "opaque", "n", {1: 10, 2: 11, 3: 12}, "li", "E")
+crawl("ja", "ja", "n", {1: 12, 2: 12}, "card", "ep_dash")
+crawl("en", "en", "season", {0: 3, 1: 12, 2: 12}, hard=True)
+crawl("it", "it", "season", {1: 6, 2: 7}, "dl", "word_colon", hard=False)
+
+
+def selpage(i, lang, st, sl, name, kind, s, ss, eps, mode):
+    if kind == "urls":
+        opts = "".join(f'<option value="{esc(surl("season", sl, t))}"{" selected" if t == s else ""}>{sw(lang, t)}</option>' for t in ss)
+    else:
+        opts = "".join(f'<option value="{t}"{" selected" if t == s else ""}>{sw(lang, t)}</option>' for t in ss)
+    sel = f'<form class="season-form" method="get" action="/{sl}"><select name="season" class="season-select" onchange="this.form.submit()">{opts}</select></form>'
+    if mode == "eps":
+        eo = "".join(f'<option value="{esc(e["href"])}">{label(lang, "ep_dash", e["n"], e["t"])}</option>' for e in eps[s])
+        return doc(i, name, sel + f'<select class="episode-select" onchange="location=this.value"><option value="">Episode</option>{eo}</select>', lang, st, sl, 1)
+    return doc(i, name, sel + f"<h2>{sw(lang, s)}</h2>" + it_li(eps[s], lang, "ep_dash"), lang, st, sl, 1)
+
+
+def select_case(lang, kind, seasons, mode="list", hard=False):
+    i = len(CASES)
+    name = name_of(i)
+    sl = slugify(name)
+    eps = mkeps(i, "en", sl, seasons, D)
+    ss = sorted(eps)
+    pages = {}
+    for s in ss:
+        u = D + (surl("season", sl, s) if kind == "urls" else (f"/{sl}" if s == 1 else f"/{sl}?season={s}"))
+        pages[u] = selpage(i, lang, "en", sl, name, kind, s, ss, eps, mode)
+    start = D + (surl("season", sl, 1) if kind == "urls" else f"/{sl}")
+    if mode == "eps" and len(ss) == 1:
+        pages[start] = selpage(i, lang, "en", sl, name, kind, 1, ss, eps, mode)
+    add(f"select-{i:02d}-{lang}-{kind}-{mode}", f"season dropdown ({kind}) with {mode} of the current season in the page", start, pages, eps, name, hard)
+
+
+select_case("en", "urls", {1: 12, 2: 13, 3: 10})
+select_case("de", "nums", {1: 8, 2: 8})
+select_case("en", "urls", {1: 20})
+select_case("fr", "urls", {1: 6, 2: 7}, "eps", hard=True)
+select_case("en", "nums", {1: 9, 2: 9, 3: 9, 4: 9}, "list")
+
+
+def paged(kind, total, per, hard=False, two=False):
+    i = len(CASES)
+    name = name_of(i)
+    sl = slugify(name)
+    eps = mkeps(i, "en", sl, {1: total} if not two else {1: 12, 2: 13}, D)
+    flat = [e for s in sorted(eps) for e in eps[s]]
+    chunks = [flat[j:j + per] for j in range(0, len(flat), per)]
+    pu = lambda p: D + (f"/{sl}" if p == 1 else (f"/{sl}?page={p}" if kind != "path" else f"/{sl}/page/{p}"))
+    pages = {}
+    for p, ch in enumerate(chunks, 1):
+        secs = {}
+        for e in ch:
+            secs.setdefault(e["s"], []).append(e)
+        body = SECT["h2"](sorted(secs.items()), it_li, "en", "ep_dash", False)
+        nxt = f'<link rel="next" href="{esc(pu(p + 1))}">' if p < len(chunks) else ""
+        pag = '<ul class="pagination">' + "".join(f'<li><a href="{esc(pu(q))}">{q}</a></li>' for q in range(1, len(chunks) + 1)) + "</ul>"
+        if kind == "relnext" and p < len(chunks):
+            pag += f'<a rel="next" class="next" href="{esc(pu(p + 1))}">Next »</a>'
+        pages[pu(p)] = doc(i, name, body + pag + f"<p>Page {p} of {len(chunks)}</p>", "en", "en", sl, 1, head=nxt)
+    add(f"paged-{i:02d}-{kind}", f"episode list split over {len(chunks)} pages ({kind})", pu(1), pages, eps, name, hard)
+
+
+paged("relnext", 24, 12)
+paged("query", 30, 10)
+paged("path", 18, 9)
+paged("relnext", 25, 10, hard=True, two=True)

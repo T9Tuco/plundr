@@ -79,6 +79,45 @@ def from_group(group, season_links, season_default):
     return Found(eps, season_links, "season and episode numbers in the links", group.score, notes)
 
 
+FORM = re.compile(r"<form\b([^>]*)>(.*?)</form>", re.I | re.S)
+SELECT = re.compile(r"<select\b([^>]*)>(.*?)</select>", re.I | re.S)
+OPTION = re.compile(r"<option\b([^>]*)>", re.I)
+ATTR_NAME = re.compile(r"""\bname\s*=\s*["']([^"']+)["']""", re.I)
+ATTR_ACTION = re.compile(r"""\baction\s*=\s*["']([^"']*)["']""", re.I)
+ATTR_VALUE = re.compile(r"""\bvalue\s*=\s*["']?(\d{1,3})["']?""", re.I)
+SEASON_FIELD = re.compile(r"^(?:season|staffel|saison|temporada|stagione|seizoen|sezon|s|se)$", re.I)
+JSON_ATTR = re.compile(r"""\bdata-[\w-]+\s*=\s*"([\[{][^"]{20,})\"""", re.I)
+
+
+def form_season_links(page, final):
+    found = {}
+    for attrs, body in FORM.findall(page or ""):
+        action = ATTR_ACTION.search(attrs)
+        target = urllib.parse.urljoin(final, htmllib.unescape(action.group(1))) if action and action.group(1) else final
+        for sattrs, sbody in SELECT.findall(body):
+            name = ATTR_NAME.search(sattrs)
+            if not name or not SEASON_FIELD.match(name.group(1)):
+                continue
+            for option in OPTION.findall(sbody):
+                value = ATTR_VALUE.search(option)
+                if not value:
+                    continue
+                parts = urllib.parse.urlparse(target)
+                query = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
+                query = [(k, v) for k, v in query if k != name.group(1)] + [(name.group(1), value.group(1))]
+                found.setdefault(int(value.group(1)), urllib.parse.urlunparse(parts._replace(query=urllib.parse.urlencode(query))))
+    return found
+
+
+def attribute_blobs(page):
+    blobs = []
+    for raw in JSON_ATTR.findall(page or ""):
+        text = htmllib.unescape(raw)
+        if "</script" not in text.lower() and re.search(r"episode|season|folge|staffel|number|url", text, re.I):
+            blobs.append(text)
+    return blobs[:20]
+
+
 def page_season(url):
     season, episode = structure.classify_href(url)
     return season if episode is None else None
@@ -96,6 +135,9 @@ def analyse_page(page, final, forced_season=None, scope_base=None):
     if embedded is not None:
         try:
             data = embedded.extract(page, final)
+            blobs = attribute_blobs(page)
+            if blobs and not (data and data.get("episodes")):
+                data = embedded.extract("".join(f'<script type="application/json">{b}</script>' for b in blobs), final) or data
         except Exception:
             data = None
         if data:
@@ -107,6 +149,8 @@ def analyse_page(page, final, forced_season=None, scope_base=None):
             if len(eps) >= 2 or data.get("season_links"):
                 results.append(Found(eps, dict(data.get("season_links") or {}), "structured data in the page (" + ", ".join(data.get("sources") or []) + ")", 50.0 + len(eps) * 0.01 if len(eps) >= 3 else 1.0, [], data.get("name"), data.get("year")))
     groups, season_links, tree = structure.find_groups(page, final, forced_season)
+    for n, u in form_season_links(page, final).items():
+        season_links.setdefault(n, u)
     group = next((g for g in groups if accept(g)), None)
     if group:
         results.append(from_group(group, season_links, forced_season))

@@ -50,7 +50,8 @@ the interface is plain ANSI escape codes on the alternate screen, no curses. the
 * `hosters.py` the extractors for every hoster except VOE, which `movie.py` decodes itself
 * `fallback.py` hoster ranking and the try-the-next-one logic
 * `series.py` series pages, episode selection and Jellyfin names
-* `analyze.py` finds seasons and episodes on unknown page layouts and builds the confirmation overview
+* `analyze.py` finds seasons and episodes on unknown page layouts and builds the confirmation overview. it works from structure, not from site names: link patterns, headings, tabs, dropdowns, season pages, pagination and data embedded in scripts
+* `structure.py`, `embedded.py` and `valued.py` read the page tree, known data formats and any script data by its shape
 * `queue_runner.py` queue jobs, subfolders and retry specs
 * `jobs.py` job states, progress, cancel and cleanup
 * `skull.py` the renderers for skull, bones and lettering

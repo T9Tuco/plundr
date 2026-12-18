@@ -221,6 +221,13 @@ def merge(into, episodes):
         keys.add((e["season"], e["episode"]))
 
 
+def looks_scripted(page):
+    text = re.sub(r"<(script|style)\b.*?</\1>", "", page or "", flags=re.I | re.S)
+    visible = re.sub(r"<[^>]+>", " ", text)
+    scripts = len(re.findall(r"<script\b", page or "", re.I))
+    return scripts >= 1 and len(visible.split()) < 80 and len(re.findall(r"<a\b", page or "", re.I)) < 15
+
+
 def discover(fetch, url, prefetched=None):
     if prefetched:
         final, page = prefetched

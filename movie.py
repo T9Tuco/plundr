@@ -83,7 +83,32 @@ def decode_payload(blob):
     return json.loads(base64.b64decode(t + "=" * (-len(t) % 4)).decode())
 
 
+def ytdlp_binary():
+    return shutil.which("yt-dlp") or str(Path(sys.executable).parent / "yt-dlp")
+
+
+def ytdlp_title(url):
+    cmd = [ytdlp_binary(), "--no-playlist", "--no-warnings", "--simulate", "--print", "%(title)s", "--", url]
+    try:
+        done = subprocess.run(cmd, capture_output=True, text=True, timeout=90, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        raise ResolveError("the video page did not answer in time")
+    if done.returncode != 0:
+        reason = (done.stderr.strip().splitlines() or ["yt-dlp failed"])[-1]
+        raise ResolveError(re.sub(r"^ERROR:\s*(\[[^\]]+\]\s*)?", "", reason)[:140])
+    lines = [l for l in done.stdout.strip().splitlines() if l.strip()]
+    return lines[0] if lines else None
+
+
+def resolve_native(url):
+    log(f"asking yt-dlp about {url[:100]}")
+    title = ytdlp_title(url)
+    return {"source": url, "title": title, "referer": "https://vimeo.com/", "hoster": hosters.identify(urllib.parse.urlparse(url).hostname)}
+
+
 def resolve(url, opener=None):
+    if hosters.native(url):
+        return resolve_native(url)
     if opener is None:
         opener, _ = new_opener()
     referer = None
@@ -325,7 +350,7 @@ def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=
             log(f"ERROR: ffmpeg failed: {gen.stderr.strip()}")
             return False
         return finish(out, name, mode, host, test, t0, subdir, series)
-    ytdlp = shutil.which("yt-dlp") or str(Path(sys.executable).parent / "yt-dlp")
+    ytdlp = ytdlp_binary()
     cmd = ytdlp_command(ytdlp, out, data["source"], referer, lang, overwrite)
     log(f"audio: {lang or 'default'}  ->  {out}")
     log("starting yt-dlp (Ctrl+C to cancel)")

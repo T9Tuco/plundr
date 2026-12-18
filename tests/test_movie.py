@@ -886,3 +886,30 @@ class RemovePartialsKeepTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VimeoResolveTest(unittest.TestCase):
+    def test_resolve_hands_the_page_to_ytdlp(self):
+        with mock.patch.object(movie, "ytdlp_title", return_value="A Title") as t:
+            data = movie.resolve("https://vimeo.com/148996039")
+        t.assert_called_once_with("https://vimeo.com/148996039")
+        self.assertEqual(data["source"], "https://vimeo.com/148996039")
+        self.assertEqual(data["title"], "A Title")
+        self.assertEqual(data["hoster"], "Vimeo")
+        self.assertEqual(data["referer"], "https://vimeo.com/")
+
+    def test_link_counts_as_embed(self):
+        self.assertEqual(movie.classify_link("https://vimeo.com/148996039"), "embed")
+        self.assertEqual(movie.classify_link("https://player.vimeo.com/video/148996039"), "embed")
+
+    def test_ytdlp_failure_becomes_a_resolve_error(self):
+        done = mock.Mock(returncode=1, stdout="", stderr="ERROR: [vimeo] 1: This video is private\n")
+        with mock.patch("subprocess.run", return_value=done):
+            with self.assertRaises(movie.ResolveError) as cm:
+                movie.ytdlp_title("https://vimeo.com/1")
+        self.assertIn("private", str(cm.exception))
+
+    def test_title_is_the_first_line(self):
+        done = mock.Mock(returncode=0, stdout="My Film\n", stderr="")
+        with mock.patch("subprocess.run", return_value=done):
+            self.assertEqual(movie.ytdlp_title("https://vimeo.com/1"), "My Film")

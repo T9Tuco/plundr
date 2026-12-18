@@ -189,6 +189,16 @@ PLUNDR_BROWSER=/usr/bin/my-chromium plundr
 
 Scripts that need real layout, canvas, video playback or logins will not work in the script engine.
 
+## Vimeo and logged in pages
+
+Vimeo links work in Movie mode. plundr asks yt-dlp for the title and lets yt-dlp download the page directly. Some videos need a login, then yt-dlp says so. In that case export your own cookies from a browser where you are logged in (the "Get cookies.txt" kind of extension) into a file and point plundr at it:
+
+```
+PLUNDR_COOKIES=/path/to/cookies.txt plundr
+```
+
+Keep that file private, it is as good as your login.
+
 ## Where things go
 
 | what | where |
@@ -223,6 +233,7 @@ Environment variables:
 | `MOVIE_NOANIM=1` | no animations |
 | `TERM=dumb` | plain text |
 | `PLUNDR_BROWSER` | browser binary for rendering |
+| `PLUNDR_COOKIES` | cookies.txt passed to yt-dlp for pages that need a login |
 
 ## Keys
 

@@ -36,7 +36,7 @@ Supported hosters: VOE, Vidoza, Filemoon, Vidmoly, Luluvdo and Doodstream.
 * Python 3.11 or newer
 * ffmpeg, yt-dlp and less
 * `ssh` and `scp` with key login to your media server (not needed for "local only")
-* Optional: chromium, for pages that build their content with scripts
+* Optional: Node.js 18 or newer and `npm install` in `jsrender`, for pages that build their content with scripts (chromium also works)
 * A terminal of at least 88 columns by 26 rows shows the full logo. Smaller ones get a compact header and numbered menus. Truecolor looks best, 256 colours works too.
 
 ## Install
@@ -102,7 +102,7 @@ If you paste a series page under Movie, or a single video page under Series, plu
 4. Episode selection accepts `all`, `s1`, `s1-2`, `s1e3`, `s1e2-4`, or a mix like `s1e1-2, s2`. The default is `all`.
 5. All episodes go into one queue and land in `Show (2020)/Season 01/...` below the TV folder.
 
-If the page shows nothing without scripts and chromium is installed, plundr renders it in a headless browser and tries again. See [Browser rendering](#browser-rendering).
+If the page shows nothing without scripts, plundr runs its scripts in a sandboxed script engine and tries again. See [Script rendering](#script-rendering).
 
 Pages that load their episodes with JavaScript are read without a browser first: plundr looks into the page's scripts for data feeds on the same site (paths like /api/.../episodes), fetches a few of them and reads the episode lists from the JSON. Without a usable feed it renders the page if a browser is installed.
 
@@ -169,15 +169,25 @@ Open a job for these actions:
 
 Dry runs go to test folders (`movies-test`, `tv-test`) and to a `test` folder below your local folder, never into your library. Use them to check the whole chain from the menu to the copy.
 
-## Browser rendering
+## Script rendering
 
-Some series pages build their content with JavaScript. If plundr finds no episodes in the plain page and a Chromium-style browser is installed, it renders the page headless and analyses the result. Without a browser it says so and asks you to install chromium.
+Some series pages build their content with JavaScript. If plundr finds no episodes in the plain page, it runs the page's scripts in a small script engine (Node.js with jsdom, about 17 MB, no browser needed) and analyses the resulting page.
 
-plundr looks for `chromium`, `chromium-browser`, `google-chrome`, `google-chrome-stable` and `chrome`. To use a specific one:
+Install it once:
+
+```
+cd jsrender && npm install
+```
+
+Page scripts are untrusted code, so plundr runs the engine inside a locked down systemd unit: no capabilities, a read-only filesystem, no access to your home folder, a memory cap, and no access to private network ranges (your LAN and localhost), only the internet and the DNS server. This needs root and systemd. Without it plundr refuses to run page scripts. `PLUNDR_JS_SANDBOX=off` turns the sandbox off, only do that for pages you trust.
+
+If the script engine is missing, plundr falls back to a headless Chromium-style browser when one is installed (`chromium`, `chromium-browser`, `google-chrome`, `google-chrome-stable` or `chrome`). To pick a specific one:
 
 ```
 PLUNDR_BROWSER=/usr/bin/my-chromium plundr
 ```
+
+Scripts that need real layout, canvas, video playback or logins will not work in the script engine.
 
 ## Where things go
 
@@ -231,7 +241,7 @@ Any key skips the intro. Long lists scroll and resizing redraws the screen.
 
 | problem | try |
 |---|---|
-| "no seasons and episodes found" | the page may need scripts. Install chromium. Or the page is a single video, use Movie. |
+| "no seasons and episodes found" | the page may need scripts. Install the script engine (`cd jsrender && npm install`). Or the page is a single video, use Movie. |
 | "this page plays a video directly" | use Movie, not Series |
 | "no hosters found on one of the pages" | a series overview must be pasted alone under Series |
 | "ffmpeg is missing" | install ffmpeg |

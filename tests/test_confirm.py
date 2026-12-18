@@ -206,6 +206,12 @@ class EntryTest(unittest.TestCase):
         cls.site.stop()
 
     def setUp(self):
+        import tempfile
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        p = mock.patch.object(movie, "LOG_DIR", tmp.name)
+        p.start()
+        self.addCleanup(p.stop)
         for name in ("screen", "info"):
             p = mock.patch.object(theme, name, lambda *a, **k: None)
             p.start()

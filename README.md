@@ -104,6 +104,8 @@ If you paste a series page under Movie, or a single video page under Series, plu
 
 If the page shows nothing without scripts and chromium is installed, plundr renders it in a headless browser and tries again. See [Browser rendering](#browser-rendering).
 
+Pages that load their episodes with JavaScript are read without a browser first: plundr looks into the page's scripts for data feeds on the same site (paths like /api/.../episodes), fetches a few of them and reads the episode lists from the JSON. Without a usable feed it renders the page if a browser is installed.
+
 Before that it looks at the sitemap of the site (robots.txt and sitemap.xml) for episode links under the same series folder. If a site shows a browser check instead of the page, plundr stops and says so, it does not work around that.
 
 If plundr still cannot read the page, it asks you for the link of one episode. It then looks for an episode list on that page and on the pages above it, and as a last step it counts the episode and season numbers in the link upwards and checks which pages exist. Episodes found that way are marked as guessed on the confirmation screen.

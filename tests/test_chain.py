@@ -292,3 +292,12 @@ class ResumeTest(ChainCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HosterDiagnosisTest(unittest.TestCase):
+    def test_counts_and_names(self):
+        lines = movie.hoster_diagnosis('<html><body><iframe src="https://voe.sx/e/abc"></iframe><a href="/x">a</a><script></script></body></html>', "https://tv.example/x")
+        text = "\n".join(lines)
+        self.assertIn("1 links", text)
+        self.assertIn("1 iframes", text)
+        self.assertIn("voe", text)

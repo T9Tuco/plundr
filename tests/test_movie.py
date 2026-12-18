@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -197,8 +198,10 @@ class ParseSiteTest(unittest.TestCase):
 
     def test_page_without_hosters_fails(self):
         movie.fetch = lambda opener, url, referer=None, data=None, headers=None: (url, "<html></html>")
-        with self.assertRaises(movie.ResolveError):
-            movie.parse_site("https://site.example/film/1")
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(movie, "LOG_DIR", tmp):
+            with self.assertRaises(movie.ResolveError):
+                movie.parse_site("https://site.example/film/1")
+            self.assertEqual(len(list(Path(tmp).glob("analysis-*.log"))), 1)
 
 
 class YtdlpCommandTest(unittest.TestCase):

@@ -142,8 +142,22 @@ def parse_site(url, prefetched=None):
         for chip in re.finditer(r'data-p="([^"]+)"[^>]*?aria-label="([^"]+)"(.*?)provider-chip__metadata-tag">([^<]*)<', row, re.S):
             entries.append({"lang": htmllib.unescape(lang.group(1)).strip() if lang else "?", "host": htmllib.unescape(chip.group(2)), "tag": htmllib.unescape(chip.group(4)), "p": chip.group(1)})
     if not entries:
-        raise ResolveError("no hosters found on the page")
+        details = hoster_diagnosis(page, final)
+        save_analysis(details)
+        raise ResolveError("no hosters found on the page in a format plundr knows (" + "; ".join(details[:2]) + "), details are in the log folder")
     return {"opener": opener, "jar": jar, "csrf": csrf.group(1) if csrf else "", "mint": mint_url, "page": final, "entries": entries, "name": name}
+
+
+def hoster_diagnosis(page, final):
+    lines = [f"hoster page: {len(page)} bytes, {len(re.findall(r'<a\b', page, re.I))} links, {len(re.findall(r'<script\b', page, re.I))} scripts"]
+    lines.append(f"{len(re.findall(r'<iframe\b', page, re.I))} iframes, {page.count('provider-row')} provider rows, {len(re.findall(r'data-p=', page))} data-p attributes")
+    names = sorted({n for n in re.findall(r"(voe|doodstream|dood|filemoon|luluvdo|lulustream|vidmoly|vidoza|streamtape|mixdrop|supervideo)[\w.-]*\.(?:com|to|sx|net|org|cc|pm|top|co)", page, re.I)}, key=str.lower)
+    lines.append("known hoster names mentioned: " + (", ".join(names) if names else "none"))
+    if analyze.looks_blocked(page):
+        lines.append("looks like a browser check page")
+    elif analyze.looks_scripted(page):
+        lines.append("the page is built by scripts, the hoster list may only exist after they run")
+    return lines
 
 
 def mint_link(site, entry):

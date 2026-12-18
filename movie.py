@@ -22,6 +22,7 @@ import fallback
 import hosters
 import jobs
 import queue_runner
+import render
 import series
 import theme
 
@@ -617,9 +618,17 @@ def series_page_download(local_dir, host):
     with theme.Spinner("Analysing page"):
         prefetched = read_page(url)
         show = analyze.discover(lambda u, ref=None: fetch(prefetched[0], u, ref), url, (prefetched[2], prefetched[3]))
+    if not show and not analyze.has_hosters(prefetched[3]) and render.find_browser():
+        with theme.Spinner("Rendering page in a browser"):
+            try:
+                show = analyze.discover(render.fetcher(), url)
+            except OSError as e:
+                log(f"rendering failed: {e}")
     if not show:
         if analyze.has_hosters(prefetched[3]):
             raise ResolveError("this page plays a video directly, use Movie for it")
+        if not render.find_browser() and analyze.looks_scripted(prefetched[3]):
+            raise ResolveError("this page builds its content with scripts and no browser is installed, install chromium so plundr can render it")
         raise ResolveError("no seasons and episodes found on this page")
     return series_download(local_dir, host, show, False)
 

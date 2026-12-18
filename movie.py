@@ -625,6 +625,14 @@ def series_page_download(local_dir, host):
             except OSError as e:
                 log(f"rendering failed: {e}")
     if not show and not analyze.has_hosters(prefetched[3]):
+        if analyze.looks_blocked(prefetched[3]):
+            raise ResolveError("the site shows a browser check instead of the page, plundr does not work around that")
+        with theme.Spinner("Looking at the sitemap"):
+            try:
+                show = analyze.from_sitemap(lambda u, ref=None: fetch(prefetched[0], u, ref), url)
+            except OSError:
+                show = None
+    if not show and not analyze.has_hosters(prefetched[3]):
         show = seed_fallback(prefetched[0])
     if not show:
         if analyze.has_hosters(prefetched[3]):

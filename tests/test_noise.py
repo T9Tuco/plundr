@@ -1,0 +1,40 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import analyze
+
+BASE = "https://tv.example/show/little-show"
+
+
+def eps(season, n):
+    return "".join(f'<li><a href="{BASE}/season-{season}/episode-{e}">Episode {e}</a></li>' for e in range(1, n + 1))
+
+
+def menu(n=25):
+    return "".join(f'<li><a href="/genre/g{i}">Genre {i}</a></li>' for i in range(n))
+
+
+class WrapperNoiseTest(unittest.TestCase):
+    def counts(self, html):
+        show = analyze.discover(lambda u, r=None: (u, html), BASE)
+        return show and {n: len(v) for n, v in show["seasons"].items()}
+
+    def test_wrapper_with_a_menu_class_around_everything(self):
+        html = f'<html><body class="menu-open sidebar-collapse"><div class="page-wrapper has-sidebar"><ul>{menu()}</ul><h2>Season 1</h2><ul>{eps(1, 12)}</ul></div></body></html>'
+        self.assertEqual(self.counts(html), {1: 12})
+
+    def test_real_sidebar_is_still_ignored(self):
+        side = "".join(f'<li><a href="/show/other{i}/season-1/episode-{i}">Episode {i}</a></li>' for i in range(1, 8))
+        html = f'<html><body><ul>{menu(30)}</ul><h2>Season 1</h2><ul>{eps(1, 10)}</ul><aside class="sidebar related"><ul>{side}</ul></aside></body></html>'
+        self.assertEqual(self.counts(html), {1: 10})
+
+    def test_episodes_inside_a_small_sidebar_only_are_rejected(self):
+        html = f'<html><body><p>hello</p><aside class="sidebar related"><ul>{eps(1, 6)}</ul></aside></body></html>'
+        self.assertIsNone(self.counts(html))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -228,12 +228,12 @@ def looks_scripted(page):
     return scripts >= 1 and len(visible.split()) < 80 and len(re.findall(r"<a\b", page or "", re.I)) < 15
 
 
-def discover(fetch, url, prefetched=None):
+def discover(fetch, url, prefetched=None, allow_hosters=False):
     if prefetched:
         final, page = prefetched
     else:
         final, page = fetch(url, None)
-    if has_hosters(page):
+    if has_hosters(page) and not allow_hosters:
         return None
     name, year = name_and_year(page)
     first = analyse_page(page, final, forced_season=page_season(final))
@@ -421,3 +421,114 @@ def overview(show, selection, room):
     elif warnings:
         lines[-1] = (lines[-1][0] + f"  ! {len(warnings)} warning{'s' if len(warnings) != 1 else ''}", "line")
     return lines
+
+
+MAX_PROBES = 400
+MISS_LIMIT = 2
+
+
+def number_spans(url):
+    parts = urllib.parse.urlparse(url)
+    path = urllib.parse.unquote(parts.path)
+    low = path.lower()
+    season = None
+    episode = None
+    for m in structure.URL_SEASON.finditer(low):
+        season = m
+    for m in structure.URL_EPISODE.finditer(low):
+        episode = m
+    return parts, path, season, episode
+
+
+def with_numbers(parts, path, season_span, episode_span, season=None, episode=None):
+    edits = []
+    if season is not None and season_span is not None:
+        edits.append((season_span.start(1), season_span.end(1), season))
+    if episode is not None and episode_span is not None:
+        edits.append((episode_span.start(1), episode_span.end(1), episode))
+    out = path
+    for start, end, value in sorted(edits, reverse=True):
+        width = len(path[start:end]) if path[start:start + 1] == "0" else 0
+        out = out[:start] + str(value).zfill(width) + out[end:]
+    return urllib.parse.urlunparse(parts._replace(path=urllib.parse.quote(out)))
+
+
+def probe_page(fetch, url, referer):
+    try:
+        final, page = fetch(url, referer)
+    except (OSError, ValueError):
+        return None
+    return (final, page) if has_hosters(page) else None
+
+
+def probe(fetch, seed):
+    parts, path, season_span, episode_span = number_spans(seed)
+    if episode_span is None:
+        return None
+    start_season = int(season_span.group(1)) if season_span else 1
+    budget = [MAX_PROBES]
+    seasons = {}
+    failed_pages = []
+
+    def walk_season(n):
+        found = []
+        misses = 0
+        e = 1
+        while misses < MISS_LIMIT and budget[0] > 0 and e <= 999:
+            budget[0] -= 1
+            url = with_numbers(parts, path, season_span, episode_span, n if season_span else None, e)
+            if probe_page(fetch, url, seed):
+                found.append({"episode": e, "title": "", "url": url})
+                misses = 0
+            else:
+                misses += 1
+            e += 1
+        return found
+
+    first = walk_season(start_season)
+    if not first:
+        return None
+    seasons[start_season] = first
+    if season_span:
+        for direction in (1, -1):
+            n = start_season + direction
+            while n >= 1 and budget[0] > 0:
+                eps = walk_season(n)
+                if not eps:
+                    break
+                seasons[n] = eps
+                n += direction
+    total = sum(len(v) for v in seasons.values())
+    if total < MIN_EPISODES:
+        return None
+    name, year = name_and_year(probe_page(fetch, first[0]["url"], seed)[1])
+    result = _result(name, year, seasons, "numbered links guessed from one episode link", total, failed_pages, budget[0] <= 0, False)
+    result["warnings"].insert(0, "these episodes were guessed from the pattern of the link, please check the numbers")
+    return result
+
+
+def ancestors(url):
+    parts = urllib.parse.urlparse(url)
+    segments = [s for s in parts.path.split("/") if s]
+    out = []
+    for cut in range(1, min(len(segments), 4)):
+        out.append(urllib.parse.urlunparse(parts._replace(path="/" + "/".join(segments[:-cut]), query="", fragment="")))
+    return out
+
+
+def from_seed(fetch, seed):
+    try:
+        final, page = fetch(seed, None)
+    except (OSError, ValueError):
+        return None
+    show = discover(fetch, seed, (final, page), allow_hosters=True)
+    if show:
+        return show
+    for up in ancestors(final):
+        try:
+            show = discover(fetch, up, None, allow_hosters=False)
+        except (OSError, ValueError):
+            continue
+        if show:
+            return show
+    return probe(fetch, final)

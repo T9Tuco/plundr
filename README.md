@@ -104,6 +104,8 @@ If you paste a series page under Movie, or a single video page under Series, plu
 
 If the page shows nothing without scripts and chromium is installed, plundr renders it in a headless browser and tries again. See [Browser rendering](#browser-rendering).
 
+If plundr still cannot read the page, it asks you for the link of one episode. It then looks for an episode list on that page and on the pages above it, and as a last step it counts the episode and season numbers in the link upwards and checks which pages exist. Episodes found that way are marked as guessed on the confirmation screen.
+
 ## Queues
 
 Several movie links in one go, separated by spaces, become one queue. A series is always a queue. The queue works through the items in order, logs `[n/total] name` for each and ends with `QUEUE DONE: X ok, Y failed`. One failed item does not stop the rest. If the item names collide, plundr numbers them (`Name 2`).

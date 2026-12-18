@@ -54,3 +54,20 @@ class LastResortTest(unittest.TestCase):
     def test_diagnosis_names_the_cause(self):
         html = f'<html><body><p>hi</p><div class="menu"><ul>{eps(1, 5)}</ul></div></body></html>'
         self.assertTrue(any("word menu" in l for l in analyze.diagnose(html, BASE)))
+
+
+class BootstrapNavTest(unittest.TestCase):
+    def test_episode_list_with_a_nav_class_and_season_links(self):
+        select = f'<select name="season"><option value="{BASE}/season-1">Season 1</option><option value="{BASE}/season-2">Season 2</option></select>'
+        html = (f'<html><body><nav class="navbar"><a href="/">Home</a><a href="/series">Series</a></nav>{select}<ul class="nav nav-pills">{eps(1, 12)}</ul>'
+                f'<a href="{BASE}/season-1">Season 1</a><a href="{BASE}/season-2">Season 2</a></body></html>')
+        pages = {BASE: html}
+
+        def fetch(u, r=None):
+            if u in pages:
+                return u, pages[u]
+            raise OSError("404")
+
+        show = analyze.discover(fetch, BASE)
+        self.assertIsNotNone(show)
+        self.assertEqual(len(show["seasons"][1]), 12)

@@ -163,9 +163,10 @@ def analyse_page(page, final, forced_season=None, scope_base=None):
         season_links.setdefault(n, u)
     group = next((g for g in groups if accept(g)), None)
     last_resort = False
-    if group is None and not any(len(r.episodes) >= 3 for r in results):
-        group = next((g for g in groups if strong_but_noisy(g)), None)
-        last_resort = group is not None
+    noisy = next((g for g in groups if strong_but_noisy(g)), None)
+    if noisy is not None and (group is None and not any(len(r.episodes) >= 3 for r in results) or group is not None and len(group.episodes) < min(8, len(noisy.episodes))):
+        group = noisy
+        last_resort = True
     if group:
         found = from_group(group, season_links, forced_season)
         if last_resort:

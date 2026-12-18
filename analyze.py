@@ -721,6 +721,22 @@ def diagnose(page, final):
             lines.append(f"embedded data: {len((data or {}).get('episodes', []))} episodes, sources {', '.join((data or {}).get('sources') or []) or 'none'}")
         except Exception:
             pass
+    try:
+        found = analyse_page(page, final, None)
+        if found is None:
+            lines.append("reading the page gave no episodes")
+        else:
+            lines.append(f"reading the page gave {len(found.episodes)} episodes by: {found.method}")
+    except Exception as e:
+        lines.append(f"reading the page failed: {type(e).__name__}: {str(e)[:100]}")
+    try:
+        def offline(url, referer=None):
+            raise OSError("offline")
+
+        shown = discover(offline, final, (final, page))
+        lines.append("full analysis without further pages: " + (f"{sum(len(v) for v in shown['seasons'].values())} episodes" if shown else "nothing"))
+    except Exception as e:
+        lines.append(f"full analysis failed: {type(e).__name__}: {str(e)[:100]}")
     return lines
 
 

@@ -913,3 +913,18 @@ class VimeoResolveTest(unittest.TestCase):
         done = mock.Mock(returncode=0, stdout="My Film\n", stderr="")
         with mock.patch("subprocess.run", return_value=done):
             self.assertEqual(movie.ytdlp_title("https://vimeo.com/1"), "My Film")
+
+
+class CookieFileTest(unittest.TestCase):
+    def test_cookie_file_is_passed_when_it_exists(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".txt") as f:
+            with mock.patch.dict(os.environ, {"PLUNDR_COOKIES": f.name}):
+                self.assertEqual(movie.cookie_args(), ["--cookies", f.name])
+                cmd = movie.ytdlp_command("yt-dlp", "/tmp/x.mp4", "https://vimeo.com/1", "https://vimeo.com/", None)
+        self.assertIn("--cookies", cmd)
+
+    def test_missing_cookie_file_is_ignored(self):
+        with mock.patch.dict(os.environ, {"PLUNDR_COOKIES": "/nonexistent/cookies.txt"}):
+            self.assertEqual(movie.cookie_args(), [])
+        with mock.patch.dict(os.environ, {"PLUNDR_COOKIES": ""}):
+            self.assertEqual(movie.cookie_args(), [])

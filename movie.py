@@ -87,8 +87,13 @@ def ytdlp_binary():
     return shutil.which("yt-dlp") or str(Path(sys.executable).parent / "yt-dlp")
 
 
+def cookie_args():
+    path = os.environ.get("PLUNDR_COOKIES", "").strip()
+    return ["--cookies", path] if path and Path(path).is_file() else []
+
+
 def ytdlp_title(url):
-    cmd = [ytdlp_binary(), "--no-playlist", "--no-warnings", "--simulate", "--print", "%(title)s", "--", url]
+    cmd = [ytdlp_binary(), "--no-playlist", "--no-warnings"] + cookie_args() + ["--simulate", "--print", "%(title)s", "--", url]
     try:
         done = subprocess.run(cmd, capture_output=True, text=True, timeout=90, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
@@ -316,7 +321,7 @@ def ytdlp_command(ytdlp, out, source, referer, lang, overwrite=False):
     lang = lang if isinstance(lang, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,16}", lang) else None
     fmt = f"bv*+ba[language={lang}]/bv*+ba/b" if lang else "bv*+ba/b"
     template = "download:PRG %(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress.downloaded_bytes)s"
-    cmd = [ytdlp, "--newline", "--no-colors", "--continue"]
+    cmd = [ytdlp, "--newline", "--no-colors", "--continue"] + cookie_args()
     if overwrite:
         cmd.append("--force-overwrites")
     return cmd + [

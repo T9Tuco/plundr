@@ -639,7 +639,10 @@ def series_page_download(local_dir, host):
             raise ResolveError("this page plays a video directly, use Movie for it")
         if not render.available() and analyze.looks_scripted(prefetched[3]):
             raise ResolveError("this page builds its content with scripts, install the script engine with: cd jsrender && npm install")
-        raise ResolveError("no seasons and episodes found on this page")
+        for line in analyze.diagnose(prefetched[3], prefetched[2]):
+            log("analysis: " + line)
+        reason = "; ".join(analyze.diagnose(prefetched[3], prefetched[2])[:3])
+        raise ResolveError("no seasons and episodes found on this page (" + reason + "), details are in the log")
     return series_download(local_dir, host, show, False)
 
 

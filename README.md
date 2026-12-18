@@ -1,31 +1,214 @@
 <p align="center"><img src="assets/logo.png" alt="plundr" width="640"></p>
 
 # plundr
-you found a video you are allowed to keep. the site hides it behind four redirects, a token handshake and a player that wants you to click three things and close two popups. you want it in your Jellyfin library by dinner, not in a browser tab you will forget about until the next reboot.
 
-plundr does the redirect dance for you, pulls the stream down with yt-dlp and ships the file to the machine that runs your media server, while a skull with glowing eyes watches over it. it does not help, but it looks great and works over ssh.
+A terminal menu that downloads videos from streaming sites and files them where your media server expects them.
+
+You paste a link. plundr follows the redirects, finds the real stream, downloads it with yt-dlp in the background and copies the finished file to your Jellyfin folder. Movies and whole series work. It runs fine over ssh.
 
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org)
-[![Status](https://img.shields.io/badge/status-homelab-lightgrey.svg)](#the-part-you-should-read-first)
+[![Status](https://img.shields.io/badge/status-homelab-lightgrey.svg)](#read-this-first)
 
-## what it does
-* takes an embed link or a movie page that lists hosters, and lets you pick one
-* knows six hosters: VOE, Doodstream, Filemoon, Luluvdo, Vidmoly and Vidoza
-* walks the redirects, unscrambles the player payload and finds the real stream
-* offers the audio tracks when the stream has several
-* analyses a series page on its own, even when it only links to season pages, and shows the seasons, the episodes per season and the total with any gaps it noticed, then waits for your yes
-* downloads series: paste a series page, pick `all`, `s1`, `s1e2-4` or a mix, and every episode lands in `Show (2020)/Season 01/Show (2020) S01E02 - Title.mp4` where Jellyfin finds it
-* takes several links at once and works them off one after another in a single queue
-* tries the next hoster on its own when one fails, in the order VOE, Vidoza, Filemoon, Vidmoly, Luluvdo, Doodstream, and never silently switches the language
-* downloads in the background as its own systemd unit, so closing the terminal does not kill the job
-* resumes interrupted downloads and retries failed jobs, or only the failed episodes of a queue
-* copies the finished file to your Jellyfin folder over scp, keeps it local, or does both
-* has a jobs screen with progress, cancel, retry and cleanup, plus one log per job, readable from the menu
-* has a dry run host that makes a tiny clip, so you can test the whole chain without downloading a movie
+## Read this first
 
-## the menus
-the logo stays on top and only the current step is shown. any key skips the intro.
+* Only download what you are allowed to keep. Downloading from streaming sites can break their terms and, depending on the content and your country, copyright law. That is your decision and your responsibility.
+* plundr imitates a browser on pages that were never meant to be scripted. Those pages change without notice, so it will break now and then.
+* The five newer hosters (Doodstream, Filemoon, Luluvdo, Vidmoly, Vidoza) were written against the usual page layouts and tested on made up pages. Treat each as unproven until it has worked on a real link. Filemoon is moving to an encrypted player API that plundr does not read yet.
+* It was written for one homelab. It runs as root (it uses `systemd-run`), expects passwordless ssh to the media server, and keeps its paths and hosts as constants at the top of `movie.py`. There is no config file. No warranty.
+
+## What you get
+
+* Movies: paste an embed link or a movie page, pick a hoster (or let plundr choose), pick the audio track, done.
+* Series: paste a series page, plundr analyses it, shows seasons and episodes, and downloads what you select.
+* Queues: paste several movie links at once and they run one after another.
+* Hoster fallback: if a hoster fails, the next one is tried. The language is never switched silently.
+* Background jobs: every download is its own systemd unit, so closing the terminal does not stop it.
+* Retry: failed jobs, or only the failed items of a queue, can be started again.
+* Jellyfin-ready names: `Show (2020)/Season 01/Show (2020) S01E02 - Title.mp4`.
+* Dry run hosts that make a tiny clip, so you can test the whole chain offline.
+
+Supported hosters: VOE, Vidoza, Filemoon, Vidmoly, Luluvdo and Doodstream.
+
+## Requirements
+
+* Linux with systemd, run as root
+* Python 3.11 or newer
+* ffmpeg, yt-dlp and less
+* `ssh` and `scp` with key login to your media server (not needed for "local only")
+* Optional: chromium, for pages that build their content with scripts
+* A terminal of at least 88 columns by 26 rows shows the full logo. Smaller ones get a compact header and numbered menus. Truecolor looks best, 256 colours works too.
+
+## Install
+
+```
+git clone <repo-url> /root/voedl
+cd /root/voedl
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+./install.sh
+```
+
+`install.sh` links `plundr` and `movie` (the same program) into `/usr/local/bin`. The first line of `movie.py` points at `/root/voedl/.venv/bin/python`. If your checkout is somewhere else, change it.
+
+Before the first real use, open `movie.py` and set the constants described under [Configuration](#configuration).
+
+## Quick start
+
+```
+plundr
+```
+
+1. Choose **New download**.
+2. Choose **Movie** or **Series**.
+3. Paste a link.
+4. Answer the questions (hoster, file name, audio track, destination).
+5. You are back in the menu and the download runs on its own. Watch it under **Jobs**.
+
+To try everything without touching the internet, paste `movie.test` as a movie link, or `series.test` as a series link. See [Dry run](#dry-run).
+
+Other commands:
+
+| command | does |
+|---|---|
+| `plundr` | open the menu |
+| `plundr --resolve <link>` | print the title and audio tracks of a link, nothing else |
+
+## Movie or Series
+
+| choose | when | paste |
+|---|---|---|
+| Movie | the page or link plays one video | an embed link, a movie page with a list of hosters, or several links separated by spaces |
+| Series | the page lists seasons and episodes | exactly one series page link |
+
+If you paste a series page under Movie, or a single video page under Series, plundr tells you to use the other one.
+
+### Movie
+
+1. **Hoster.** For a movie page you see `Automatic, <language>` entries and every hoster row. Automatic tries the hosters in ranking order for that language.
+2. **File name.** Add the year so Jellyfin finds it, like `Movie (2004)`.
+3. **Audio track.** Asked only when the stream has more than one.
+4. **Destination.** The Jellyfin movies folder, local only, or both. After a successful copy to the server the local file is removed. With "both" it stays.
+
+### Series
+
+1. plundr reads the page and works out the seasons and episodes from its structure (link patterns, headings, tabs, dropdowns, season pages, pagination and data embedded in scripts). It does not depend on site names.
+2. It shows how many seasons and episodes it found, how many per season, and any gaps it noticed.
+3. Nothing starts until you confirm. The screen offers:
+   * **Yes, download N episodes**
+   * **Choose episodes**
+   * **Change name, language or destination**
+   * **Cancel**
+4. Episode selection accepts `all`, `s1`, `s1-2`, `s1e3`, `s1e2-4`, or a mix like `s1e1-2, s2`. The default is `all`.
+5. All episodes go into one queue and land in `Show (2020)/Season 01/...` below the TV folder.
+
+If the page shows nothing without scripts and chromium is installed, plundr renders it in a headless browser and tries again. See [Browser rendering](#browser-rendering).
+
+## Queues
+
+Several movie links in one go, separated by spaces, become one queue. A series is always a queue. The queue works through the items in order, logs `[n/total] name` for each and ends with `QUEUE DONE: X ok, Y failed`. One failed item does not stop the rest. If the item names collide, plundr numbers them (`Name 2`).
+
+Limits: all links in a queue share one destination and one language choice for page links. A series overview page cannot be mixed into a movie queue, and the dry run hosts work with a single link only.
+
+## Hoster fallback and ranking
+
+When you pick Automatic, plundr sorts the hosters for your language and tries them one by one until one works, up to six attempts. The default order is:
+
+```
+VOE, Vidoza, Filemoon, Vidmoly, Luluvdo, Doodstream
+```
+
+Within a hoster, HD comes before SD. Hosters not in the list go last. Aliases are understood, for example `dood`, `d000d` and `ds2play` all count as Doodstream.
+
+The language is a hard rule. Only hosters in the language you picked are tried, and plundr never silently falls back to another one. If every hoster fails you get one error that lists each failure.
+
+Change the order with `HOSTER_RANKING` in `movie.py`.
+
+## Resume and retry
+
+* A failed or cancelled download keeps its partial files, and yt-dlp runs with `--continue`, so a download started again with the same name picks up where it stopped.
+* **Retry** in the jobs screen starts the job again, but it deletes old partial files first, so a retried download starts clean.
+* Retrying a queue only redoes the items that are not marked `DONE` in its log.
+
+## Jobs screen
+
+Main menu, **Jobs**. Newest first, one row per job with state, percentage, time and name.
+
+| state | meaning |
+|---|---|
+| running | the systemd unit is active |
+| done | everything finished |
+| partial | a queue with some failed and some finished items |
+| failed | nothing finished |
+| cancelled | you cancelled it |
+
+Open a job for these actions:
+
+| action | when |
+|---|---|
+| View log | always, opens in `less` |
+| Follow live | running |
+| Cancel | running |
+| Retry | failed, partial, cancelled |
+| Remove | not running |
+
+**Clear finished (keep newest 10)** tidies up the list. **Logs** in the main menu lists the raw logs and lets you open or follow them. While jobs run, the menu header shows how many and the latest progress.
+
+## Dry run
+
+| paste | under | what happens |
+|---|---|---|
+| `movie.test` | Movie | a fake site with two hosters and two audio tracks, and an eight second clip made by ffmpeg |
+| `series.test` | Series | a fake show with two seasons and five episodes |
+
+Dry runs go to test folders (`movies-test`, `tv-test`) and to a `test` folder below your local folder, never into your library. Use them to check the whole chain from the menu to the copy.
+
+## Browser rendering
+
+Some series pages build their content with JavaScript. If plundr finds no episodes in the plain page and a Chromium-style browser is installed, it renders the page headless and analyses the result. Without a browser it says so and asks you to install chromium.
+
+plundr looks for `chromium`, `chromium-browser`, `google-chrome`, `google-chrome-stable` and `chrome`. To use a specific one:
+
+```
+PLUNDR_BROWSER=/usr/bin/my-chromium plundr
+```
+
+## Where things go
+
+| what | where |
+|---|---|
+| downloads before the copy | `LOCAL_DIR` |
+| job specs, logs | `LOG_DIR`, one `movie-<date>-<id>.json` and `.log` per job |
+| movies on the server | `REMOTE_DIR/<name>/` |
+| series on the server | `REMOTE_SERIES_DIR/<Show (Year)>/Season NN/` |
+| dry runs | `REMOTE_TEST_DIR`, `REMOTE_SERIES_TEST_DIR` |
+
+The main menu has **Change local folder** for the current session.
+
+## Configuration
+
+Edit the constants at the top of `movie.py`.
+
+| constant | meaning |
+|---|---|
+| `LOCAL_DIR` | where downloads land first |
+| `HDD_MOUNT` | mount point that must be mounted before anything is written |
+| `LOG_DIR` | job logs and specs |
+| `REMOTE_HOST` | the media server, reached with ssh and scp (BatchMode, so keys only) |
+| `REMOTE_DIR`, `REMOTE_SERIES_DIR` | movie and series folders on the server |
+| `REMOTE_TEST_DIR`, `REMOTE_SERIES_TEST_DIR` | folders for the dry runs |
+| `HOSTER_RANKING` | the order hosters are tried in |
+
+Environment variables:
+
+| variable | effect |
+|---|---|
+| `NO_COLOR=1` | plain text |
+| `MOVIE_NOANIM=1` | no animations |
+| `TERM=dumb` | plain text |
+| `PLUNDR_BROWSER` | browser binary for rendering |
+
+## Keys
 
 | key | does |
 |---|---|
@@ -36,101 +219,53 @@ the logo stays on top and only the current step is shown. any key skips the intr
 | ctrl+c | back to the main menu, on the main menu it leaves |
 | ctrl+d | leave from anywhere |
 
-long lists scroll, a log opens in less, and resizing the window redraws the screen.
+Any key skips the intro. Long lists scroll and resizing redraws the screen.
 
-## how it works
-a movie page lists its hosters as rows of chips and every chip carries a token. plundr posts that token to the mint endpoint of the page, gets an embed link back and follows the redirects until the player page shows up. the player ships its config as a scrambled blob (rot13, base64, a character shift, a reversal, base64 again), which plundr unscrambles to find the stream address. the other five hosters are read from their player pages: Doodstream builds its signed url from a `pass_md5` call, the rest hide a jwplayer config, sometimes inside a packed script, and plundr unpacks it and takes the hls or mp4 address. a player inside an iframe is followed. anything that is not an http link is rejected before it gets near yt-dlp.
+## Troubleshooting
 
-the stream goes to yt-dlp. progress comes from a custom progress template and lands in a log file. every download is its own transient unit started with systemd-run, so the menu stays free and one failing job cannot touch another. a job that fails exits with 1 and cleans up its partial files.
+| problem | try |
+|---|---|
+| "no seasons and episodes found" | the page may need scripts. Install chromium. Or the page is a single video, use Movie. |
+| "this page plays a video directly" | use Movie, not Series |
+| "no hosters found on one of the pages" | a series overview must be pasted alone under Series |
+| "ffmpeg is missing" | install ffmpeg |
+| a hoster stops working | the site changed. Try another hoster from the list, or update plundr |
+| "could not create the target folder" or "scp failed" | check that ssh to `REMOTE_HOST` works without a password |
+| file is local but not in Jellyfin | rescan the library in Jellyfin |
+| job vanished after a reboot | check **Logs**, then **Retry** from **Jobs** |
 
-the interface is plain ANSI escape codes on the alternate screen, no curses. the skull, the crossed bones and the lettering are rendered from small height maps lit from the upper left and drawn as half block characters, two pixels per cell. the eyes pulse, the jaw chatters now and then and a shine runs over the letters.
+## How it works
 
-* `movie.py` link handling, download, copy, jobs, menus
-* `theme.py` screens, keys, animations, progress bar, spinner
-* `hosters.py` the extractors for every hoster except VOE, which `movie.py` decodes itself
-* `fallback.py` hoster ranking and the try-the-next-one logic
-* `series.py` series pages, episode selection and Jellyfin names
-* `analyze.py` finds seasons and episodes on unknown page layouts and builds the confirmation overview. it works from structure, not from site names: link patterns, headings, tabs, dropdowns, season pages, pagination and data embedded in scripts
-* `structure.py`, `embedded.py` and `valued.py` read the page tree, known data formats and any script data by its shape
-* `queue_runner.py` queue jobs, subfolders and retry specs
-* `jobs.py` job states, progress, cancel and cleanup
-* `skull.py` the renderers for skull, bones and lettering
-* `tools/render_logo.py` regenerates `assets/logo.png`
+A movie page lists hosters as rows of chips, each with a token. plundr posts the token to the page's mint endpoint, gets an embed link and follows redirects until the player appears. VOE ships its config as a scrambled blob, which plundr decodes itself. The other hosters are read from their player pages (Doodstream builds a signed URL from a `pass_md5` call, the rest hide a jwplayer config, sometimes in a packed script). Anything that is not an http link is rejected before it reaches yt-dlp.
 
-## the part you should read first
-downloading from streaming sites can break their terms of service, and depending on the content and on where you live it can break copyright law. plundr is meant for videos you have the right to keep. what you point it at is your decision and your responsibility.
+yt-dlp does the download. Each job is a transient unit started with `systemd-run`, so one failing job cannot touch another. The UI is plain ANSI escape codes on the alternate screen, no curses.
 
-it also works by imitating a browser against pages that were never meant to be scripted. those pages change without notice, so expect it to break every now and then. the unscrambling step is the moving target, and the five newer extractors were written against the usual page layouts and only tested on made up pages, so treat them as unproven until each has worked on a real link. Filemoon in particular has been moving to an encrypted player api that plundr does not read yet.
+| file | role |
+|---|---|
+| `movie.py` | link handling, download, copy, menus |
+| `theme.py` | screens, keys, animations, progress bar |
+| `hosters.py` | extractors for all hosters except VOE |
+| `fallback.py` | hoster ranking and try-the-next logic |
+| `series.py` | episode selection, Jellyfin names |
+| `analyze.py`, `structure.py`, `embedded.py`, `valued.py` | find seasons and episodes on unknown page layouts |
+| `render.py` | optional headless browser rendering |
+| `queue_runner.py` | queues, subfolders, retry specs |
+| `jobs.py` | job states, progress, cancel, cleanup |
+| `skull.py` | skull, bones and lettering |
+| `tools/render_logo.py` | regenerates `assets/logo.png` |
 
-it is young and written for one homelab. it runs as root because it uses systemd-run, it expects passwordless ssh to the media server, and the paths and the host are constants at the top of `movie.py`. there is no config file yet. the shebang points at `/root/voedl/.venv/bin/python`, so change it if your checkout lives somewhere else. no warranty.
+## Tests
 
-## install
-you need python 3.11 or newer, ffmpeg, yt-dlp, less and systemd. a terminal of at least 88 columns by 26 rows shows the full logo, smaller ones get a compact header and numbered menus and say so. truecolor looks best, 256 colours works too.
-
-```
-git clone http://192.168.68.51:3000/tucot9/plundr.git /root/voedl
-cd /root/voedl
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-./install.sh
-plundr
-```
-
-`install.sh` links `plundr` and `movie` into `/usr/local/bin`.
-
-## use it
-choose new download and first say whether it is a movie or a series. for a movie paste a link (or several, separated by spaces), pick a hoster or `Automatic`, check the file name (add the year so Jellyfin finds it, like `Movie (2004)`), pick the audio track and the destination: the Jellyfin folder, local only, or both. then you are back in the menu and the download runs on its own. `plundr --resolve <link>` only prints the title and audio tracks of a link.
-
-for a series paste the page that lists the seasons and episodes. plundr analyses it, tells you how many seasons and episodes it found and how many per season, and starts only after you confirm. a page that plays a video directly belongs under movie.
-
-## dry run
-type `movie.test` instead of a link and plundr pretends to be a site: two hosters, two audio tracks and an eight second clip made by ffmpeg. `series.test` does the same for a series with two seasons and five episodes, choose series for it. the clips go to test folders next to your library (`movies-test` and `tv-test`), never into it. use them to check the whole chain from the menu to the copy.
-
-## configure
-the settings sit at the top of `movie.py`.
-
-* `LOCAL_DIR` is where downloads land first
-* `HDD_MOUNT` is a mount point that has to be mounted before anything is written below it
-* `REMOTE_HOST`, `REMOTE_DIR` and `REMOTE_SERIES_DIR` are the media server and its movie and series folders
-* `REMOTE_TEST_DIR` and `REMOTE_SERIES_TEST_DIR` are the folders used by the dry runs
-* `HOSTER_RANKING` is the order in which hosters are tried
-* `LOG_DIR` holds one log per job, named after its systemd unit
-
-`NO_COLOR=1` gives plain text, `MOVIE_NOANIM=1` skips the animations, `TERM=dumb` gets plain text too. when the terminal is closed or killed, plundr puts it back the way it found it.
-
-## tests
 ```
 python3 -m unittest discover -s tests
 ```
-the tests cover decoding, redirects, page parsing, hosters, fallback, series, queues, jobs, file names, the yt-dlp command, keys, layout and the renderers. a small fake streaming site in `tests/fakesite.py` serves movie and series pages in the VOE format on 127.0.0.1, so the whole chain including a real yt-dlp download runs without touching the internet. those tests need ffmpeg.
 
-## the logo in plain text
-```
-        ______
-     .-"      "-.
-    /            \
-   |              |
-   |,  .-.  .-.  ,|      ____  _      _   _ _   _ ____  ____
-   | )(__/  \__)( |     |  _ \| |    | | | | \ | |  _ \|  _ \
-   |/     /\     \|     | |_) | |    | | | |  \| | | | | |_) |
-   (_     ^^     _)     |  __/| |___ | |_| | |\  | |_| |  _ <
-    \__|IIIIII|__/      |_|   |_____| \___/|_| \_|____/|_| \_\
-     | \IIIIII/ |
-     \          /
-      `--------`        ~ plunder the seven seas of streaming ~
-   .-.            .-.
-  ( o )\        /( o )
-   `-'  \      /  `-'
-         \    /
-          \  /
-          /  \
-   .-.   /    \   .-.
-  ( o )_/      \_( o )
-   `-'            `-'
-```
+The tests cover decoding, redirects, page parsing, hosters, fallback, series, queues, jobs, file names, the yt-dlp command, keys, layout and the renderers. `tests/fakesite.py` serves movie and series pages on 127.0.0.1, so the whole chain including a real yt-dlp download runs without the internet. Those tests need ffmpeg.
 
-## credits
-the heavy lifting is done by [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.org). Jellyfin is the reason any of this exists.
+## Credits
 
-## license
+The heavy lifting is done by [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.org). Jellyfin is the reason any of this exists.
+
+## License
+
 MIT, see [LICENSE](LICENSE).

@@ -38,3 +38,19 @@ class WrapperNoiseTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LastResortTest(unittest.TestCase):
+    def test_strong_list_in_a_menu_named_box_is_accepted_with_a_note(self):
+        html = f'<html><body><p>hi</p><div class="menu"><ul>{eps(1, 12)}</ul></div></body></html>'
+        show = analyze.discover(lambda u, r=None: (u, html), BASE)
+        self.assertEqual({n: len(v) for n, v in show["seasons"].items()}, {1: 12})
+        self.assertTrue(any("menu or sidebar" in w for w in show["warnings"]))
+
+    def test_short_list_in_a_menu_is_still_rejected(self):
+        html = f'<html><body><p>hi</p><div class="menu"><ul>{eps(1, 5)}</ul></div></body></html>'
+        self.assertIsNone(analyze.discover(lambda u, r=None: (u, html), BASE))
+
+    def test_diagnosis_names_the_cause(self):
+        html = f'<html><body><p>hi</p><div class="menu"><ul>{eps(1, 5)}</ul></div></body></html>'
+        self.assertTrue(any("word menu" in l for l in analyze.diagnose(html, BASE)))

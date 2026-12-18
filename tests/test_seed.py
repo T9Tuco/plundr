@@ -119,3 +119,18 @@ class BlockedTest(unittest.TestCase):
     def test_normal_page_with_the_word(self):
         links = "".join(f'<a href="/x{i}">x</a>' for i in range(20))
         self.assertFalse(analyze.looks_blocked("<html><body>captcha help" + links + "</body></html>"))
+
+
+class DiagnoseTest(unittest.TestCase):
+    def test_blocked_scripted_and_plain_pages(self):
+        blocked = "<html><title>Just a moment...</title><body>Checking your browser</body></html>"
+        self.assertTrue(any("browser check" in l for l in analyze.diagnose(blocked, BASE)))
+        shell = '<html><body><div id="app"></div><script src="/a.js"></script></body></html>'
+        self.assertTrue(any("built by scripts" in l for l in analyze.diagnose(shell, BASE)))
+        plain = "<html><body><p>hello</p></body></html>"
+        self.assertTrue(any("no group" in l for l in analyze.diagnose(plain, BASE)))
+
+    def test_lists_the_best_group(self):
+        body = "".join(f'<li><a href="{BASE}/x/{i}">Clip {i}</a></li>' for i in range(1, 6))
+        lines = analyze.diagnose(f"<html><body><ul>{body}</ul></body></html>", BASE)
+        self.assertTrue(any("best link group" in l for l in lines))

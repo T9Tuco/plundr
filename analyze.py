@@ -674,3 +674,37 @@ def from_api(fetch, page, final):
     found, url = best
     found.notes = list(found.notes) + [f"the episodes come from a data feed the page loads ({urllib.parse.urlparse(url).path})"]
     return found
+
+
+def diagnose(page, final):
+    lines = []
+    page = page or ""
+    links = len(re.findall(r"<a\b[^>]*href", page, re.I))
+    scripts = len(re.findall(r"<script\b", page, re.I))
+    lines.append(f"page size {len(page)} bytes, {links} links, {scripts} scripts")
+    if looks_blocked(page):
+        lines.append("looks like a browser check page, not the real page")
+    elif looks_scripted(page):
+        lines.append("almost no content without scripts, the page is built by scripts")
+    if has_hosters(page):
+        lines.append("the page lists video hosters, it is probably a single episode or movie")
+    try:
+        groups, season_links, _ = structure.find_groups(page, final)
+    except Exception:
+        groups, season_links = [], {}
+    if groups:
+        best = groups[0]
+        lines.append(f"best link group: {len(best.episodes)} links, evidence {best.evidence:.2f}, continuity {best.continuity:.2f}, noise {best.noise:.2f}, accepted: {'yes' if accept(best) else 'no'}")
+        if len(groups) > 1:
+            lines.append(f"{len(groups) - 1} other link groups were weaker")
+    else:
+        lines.append("no group of similar links with numbers was found")
+    if season_links:
+        lines.append(f"season pages seen: {', '.join(str(n) for n in sorted(season_links))}")
+    if embedded is not None:
+        try:
+            data = embedded.extract(page, final)
+            lines.append(f"embedded data: {len((data or {}).get('episodes', []))} episodes, sources {', '.join((data or {}).get('sources') or []) or 'none'}")
+        except Exception:
+            pass
+    return lines

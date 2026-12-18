@@ -346,7 +346,7 @@ def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=
         proc.terminate()
         proc.wait()
         print()
-        log("cancelled, partial files kept so a retry can resume")
+        log("cancelled, partial files stay in the download folder")
         raise
     except BaseException:
         proc.terminate()
@@ -355,7 +355,7 @@ def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=
     if inline:
         print()
     if rc != 0 or not out.exists():
-        log(f"ERROR: yt-dlp exited with code {rc}, partial files kept so a retry can resume")
+        log(f"ERROR: yt-dlp exited with code {rc}, partial files stay in the download folder")
         return False
     return finish(out, name, mode, host, test, t0, subdir, series)
 

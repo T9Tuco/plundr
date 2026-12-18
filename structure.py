@@ -341,7 +341,6 @@ def collect_links(tree, base_url):
         if node.tag != "a":
             pseudo = pseudo_link(node, base_url, len(links))
             if pseudo is not None:
-                pseudo.zone_noise = any(is_noise_node(a) for a in ancestors(node))
                 links.append(pseudo)
             continue
         href = htmllib.unescape(node.attrs.get("href", "")).strip()
@@ -357,9 +356,28 @@ def collect_links(tree, base_url):
             link.tab = True
         if MEDIA_EXT.search(parts.path):
             continue
-        link.zone_noise = any(is_noise_node(a) for a in ancestors(node))
         links.append(link)
+    mark_noise(tree, links)
     return links, base
+
+
+def mark_noise(tree, links):
+    weight = {}
+    for link in links:
+        for a in ancestors(link.node):
+            weight[id(a)] = weight.get(id(a), 0) + 1
+    total = len(links)
+    for link in links:
+        zone = False
+        for a in [link.node] + list(ancestors(link.node)):
+            if not is_noise_node(a):
+                continue
+            share = weight.get(id(a), 1) / total if total else 0
+            if total >= 30 and share > 0.5:
+                continue
+            zone = True
+            break
+        link.zone_noise = zone
 
 
 def grow_items(links):

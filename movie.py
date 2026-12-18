@@ -624,6 +624,8 @@ def series_page_download(local_dir, host):
                 show = analyze.discover(render.fetcher(), url)
             except OSError as e:
                 log(f"rendering failed: {e}")
+    if not show and not analyze.has_hosters(prefetched[3]):
+        show = seed_fallback(prefetched[0])
     if not show:
         if analyze.has_hosters(prefetched[3]):
             raise ResolveError("this page plays a video directly, use Movie for it")
@@ -631,6 +633,19 @@ def series_page_download(local_dir, host):
             raise ResolveError("this page builds its content with scripts and no browser is installed, install chromium so plundr can render it")
         raise ResolveError("no seasons and episodes found on this page")
     return series_download(local_dir, host, show, False)
+
+
+def seed_fallback(opener):
+    theme.screen("Series")
+    theme.info(["I could not recognise the structure of this page."])
+    text = ask("Paste the link of one episode", note="plundr looks for the other episodes from there, leave empty to give up")
+    seed = text.strip()
+    if not seed:
+        return None
+    if classify_link(seed) != "page":
+        raise ResolveError("that is not a page link")
+    with theme.Spinner("Looking for the other episodes"):
+        return analyze.from_seed(lambda u, ref=None: fetch(opener, u, ref), seed)
 
 
 def movie_download(local_dir, host):

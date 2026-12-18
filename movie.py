@@ -639,11 +639,22 @@ def series_page_download(local_dir, host):
             raise ResolveError("this page plays a video directly, use Movie for it")
         if not render.available() and analyze.looks_scripted(prefetched[3]):
             raise ResolveError("this page builds its content with scripts, install the script engine with: cd jsrender && npm install")
-        for line in analyze.diagnose(prefetched[3], prefetched[2]):
+        details = analyze.diagnose(prefetched[3], prefetched[2])
+        for line in details:
             log("analysis: " + line)
-        reason = "; ".join(analyze.diagnose(prefetched[3], prefetched[2])[:3])
-        raise ResolveError("no seasons and episodes found on this page (" + reason + "), details are in the log")
+        save_analysis(details)
+        reason = "; ".join(details[:3])
+        raise ResolveError("no seasons and episodes found on this page (" + reason + "), details are in the log folder")
     return series_download(local_dir, host, show, False)
+
+
+def save_analysis(lines):
+    try:
+        Path(LOG_DIR).mkdir(parents=True, exist_ok=True)
+        path = Path(LOG_DIR) / time.strftime("analysis-%Y%m%d-%H%M%S.log")
+        path.write_text("\n".join(lines) + "\n")
+    except OSError:
+        pass
 
 
 def seed_fallback(opener):

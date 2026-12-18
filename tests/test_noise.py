@@ -71,3 +71,14 @@ class BootstrapNavTest(unittest.TestCase):
         show = analyze.discover(fetch, BASE)
         self.assertIsNotNone(show)
         self.assertEqual(len(show["seasons"][1]), 12)
+
+
+class SmallGroupTest(unittest.TestCase):
+    def test_tiny_accepted_group_does_not_hide_the_real_list(self):
+        side = "".join(f'<li><a href="{BASE}/season-1/episode-{e}">Episode {e}</a></li>' for e in (1, 2))
+        html = (f'<html><body><div class="box"><ul>{side}</ul></div><ul class="nav nav-pills">'
+                + "".join(f'<li class="nav-item"><a href="{BASE}/staffel-2/folge-{e}">{e}</a></li>' for e in range(1, 31))
+                + "</ul></body></html>")
+        show = analyze.discover(lambda u, r=None: (u, html), BASE)
+        self.assertIsNotNone(show)
+        self.assertEqual(len(show["seasons"][2]), 30)

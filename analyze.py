@@ -237,6 +237,8 @@ def discover(fetch, url, prefetched=None, allow_hosters=False):
         return None
     name, year = name_and_year(page)
     first = analyse_page(page, final, forced_season=page_season(final))
+    if first is None and re.search(r"<script\b", page or "", re.I):
+        first = from_api(fetch, page, final)
     if first is None:
         return None
     episodes = list(first.episodes)
@@ -614,3 +616,61 @@ def from_sitemap(fetch, url):
     result = _result(name, year, grouped, "the sitemap of the site", 1, [], False, False)
     result["warnings"].insert(0, "these episodes come from the sitemap of the site, please check the list")
     return result
+
+
+SCRIPT_SRC = re.compile(r"<script\b[^>]*\bsrc\s*=\s*[\"']([^\"']+)[\"']", re.I)
+API_LITERAL = re.compile(r"""["'`]((?:https?://[\w.-]+)?/[\w./-]*(?:api|json|graphql|ajax|data|feed|episodes?|seasons?|folgen|staffeln?)[\w./-]*(?:\?[\w=&%.-]*)?)["'`]""", re.I)
+STATIC_ASSET = re.compile(r"\.(?:js|css|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|map|mp4|m3u8|html?)(?:\?|$)", re.I)
+MAX_BUNDLES = 5
+MAX_ENDPOINTS = 8
+MAX_BUNDLE = 2 * 1024 * 1024
+
+
+def api_endpoints(fetch, page, final):
+    host = urllib.parse.urlparse(final).netloc.lower()
+    sources = [page]
+    bundles = []
+    for src in SCRIPT_SRC.findall(page or ""):
+        url = urllib.parse.urljoin(final, htmllib.unescape(src))
+        parts = urllib.parse.urlparse(url)
+        if parts.netloc.lower() == host and parts.scheme in ("http", "https") and url not in bundles:
+            bundles.append(url)
+    for url in bundles[:MAX_BUNDLES]:
+        try:
+            _, body = fetch(url, final)
+        except (OSError, ValueError):
+            continue
+        sources.append(body[:MAX_BUNDLE])
+    found = []
+    for text in sources:
+        for m in API_LITERAL.findall(text):
+            if "${" in m or "{" in m or "<" in m or STATIC_ASSET.search(m) or m.count("/") < 2:
+                continue
+            url = urllib.parse.urljoin(final, m)
+            parts = urllib.parse.urlparse(url)
+            if parts.netloc.lower() != host or url in found:
+                continue
+            found.append(url)
+    found.sort(key=lambda u: (0 if re.search(r"episod|folgen", u, re.I) else 1 if re.search(r"season|staffel|series|show", u, re.I) else 2))
+    return found[:MAX_ENDPOINTS]
+
+
+def from_api(fetch, page, final):
+    best = None
+    for url in api_endpoints(fetch, page, final):
+        try:
+            _, body = fetch(url, final)
+        except (OSError, ValueError):
+            continue
+        body = body.strip()
+        if not body or body[0] not in "[{" or len(body) > MAX_BUNDLE:
+            continue
+        synthetic = '<html><script>window.__api = ' + body.replace("</", "<\\/") + ";</script></html>"
+        found = analyse_page(synthetic, final, None)
+        if found and len(found.episodes) >= MIN_EPISODES and (best is None or len(found.episodes) > len(best[0].episodes)):
+            best = (found, url)
+    if not best:
+        return None
+    found, url = best
+    found.notes = list(found.notes) + [f"the episodes come from a data feed the page loads ({urllib.parse.urlparse(url).path})"]
+    return found

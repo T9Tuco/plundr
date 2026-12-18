@@ -62,3 +62,70 @@ class RenderTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+JS_PAGE = b'<html><head><title>Little Show</title></head><body><div id="app"></div><script src="/app.js"></script></body></html>'
+JS_APP = b'''fetch("/api/episodes").then(r=>r.json()).then(d=>{const app=document.getElementById("app");for(const [s,eps] of Object.entries(d.seasons)){const h=document.createElement("h2");h.textContent="Season "+s;app.appendChild(h);const ul=document.createElement("ul");for(const e of eps){const li=document.createElement("li");const a=document.createElement("a");a.href="/show/little-show/season-"+s+"/episode-"+e;a.textContent="Episode "+e;li.appendChild(a);ul.appendChild(li);}app.appendChild(ul);}});'''
+JS_API = b'{"seasons": {"1": [1, 2, 3, 4], "2": [1, 2, 3]}}'
+
+
+class JsEngineTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import http.server
+        import threading
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                table = {"/": (JS_PAGE, "text/html"), "/app.js": (JS_APP, "application/javascript"), "/api/episodes": (JS_API, "application/json")}
+                body, ctype = table.get(self.path, (b"", None))
+                if ctype is None:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.end_headers()
+                self.wfile.write(body)
+
+        cls.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.url = f"http://127.0.0.1:{cls.server.server_address[1]}/"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def setUp(self):
+        if not render.js_ready():
+            self.skipTest("script engine not installed")
+        patcher = mock.patch.dict(os.environ, {"PLUNDR_JS_SANDBOX": "off"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_script_built_page_is_analysed(self):
+        self.assertIsNone(analyze.discover(lambda u, r=None: (u, JS_PAGE.decode()), self.url))
+        show = analyze.discover(lambda u, r=None: (u, render.render_js(u, 20)), self.url)
+        self.assertEqual({n: len(v) for n, v in show["seasons"].items()}, {1: 4, 2: 3})
+
+    def test_only_web_pages(self):
+        with self.assertRaises(ValueError):
+            render.render_js("file:///etc/passwd")
+
+    def test_sandbox_is_required_by_default(self):
+        with mock.patch.dict(os.environ, {"PLUNDR_JS_SANDBOX": ""}), mock.patch("shutil.which", side_effect=lambda n: None if n == "systemd-run" else "/usr/bin/node"):
+            with self.assertRaises(OSError):
+                render.sandbox_prefix(30)
+
+    def test_sandbox_command_hides_private_networks_and_home(self):
+        with mock.patch.dict(os.environ, {"PLUNDR_JS_SANDBOX": ""}), mock.patch("os.geteuid", return_value=0):
+            cmd = " ".join(render.sandbox_prefix(30))
+        self.assertIn("IPAddressDeny=10.0.0.0/8", cmd)
+        self.assertIn("192.168.0.0/16", cmd)
+        self.assertIn("ProtectHome=tmpfs", cmd)
+        self.assertIn("CapabilityBoundingSet=", cmd)

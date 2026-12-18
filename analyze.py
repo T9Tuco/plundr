@@ -531,4 +531,86 @@ def from_seed(fetch, seed):
             continue
         if show:
             return show
-    return probe(fetch, final)
+    return from_sitemap(fetch, final) or probe(fetch, final)
+
+
+LOC = re.compile(r"<loc>\s*([^<\s]+)\s*</loc>", re.I)
+SITEMAP_LINE = re.compile(r"^\s*sitemap:\s*(\S+)", re.I | re.M)
+MAX_SITEMAPS = 12
+CHALLENGE = re.compile(r"checking your browser|just a moment|attention required|verify you are human|enable javascript and cookies|ddos protection by|are you a robot|captcha", re.I)
+
+
+def looks_blocked(page):
+    head = (page or "")[:6000]
+    return bool(CHALLENGE.search(head)) and len(re.findall(r"<a\b", page or "", re.I)) < 12
+
+
+def sitemap_urls(fetch, base):
+    parts = urllib.parse.urlparse(base)
+    root = f"{parts.scheme}://{parts.netloc}"
+    todo = []
+    try:
+        _, robots = fetch(root + "/robots.txt", None)
+        todo += [urllib.parse.urljoin(root, u) for u in SITEMAP_LINE.findall(robots)]
+    except (OSError, ValueError):
+        pass
+    todo.append(root + "/sitemap.xml")
+    seen = []
+    urls = []
+    while todo and len(seen) < MAX_SITEMAPS:
+        sm = todo.pop(0)
+        if sm in seen:
+            continue
+        seen.append(sm)
+        try:
+            _, body = fetch(sm, None)
+        except (OSError, ValueError):
+            continue
+        for loc in LOC.findall(body):
+            loc = htmllib.unescape(loc)
+            if re.search(r"\.xml(?:\.gz)?$", loc, re.I) or "sitemap" in loc.lower().rsplit("/", 1)[-1]:
+                todo.append(loc)
+            else:
+                urls.append(loc)
+        if len(urls) > 200000:
+            break
+    return urls
+
+
+def from_sitemap(fetch, url):
+    parts = urllib.parse.urlparse(url)
+    host = parts.netloc.lower()
+    segs = [s for s in parts.path.split("/") if s]
+    candidates = [u for u in sitemap_urls(fetch, url) if urllib.parse.urlparse(u).netloc.lower() == host]
+    if not candidates:
+        return None
+    best = None
+    for depth in range(min(len(segs), 3), 0, -1):
+        prefix = "/" + "/".join(segs[:depth]) + "/"
+        mine = [u for u in candidates if urllib.parse.urlparse(u).path.startswith(prefix)]
+        rows = []
+        for u in mine:
+            season, episode = structure.classify_href(u)
+            if episode is not None:
+                rows.append({"season": season if season is not None else 1, "episode": episode, "title": "", "url": u})
+        if len(rows) >= MIN_EPISODES:
+            best = rows
+            break
+    if not best:
+        return None
+    grouped = {}
+    seen = set()
+    for r in best:
+        if (r["season"], r["episode"]) in seen:
+            continue
+        seen.add((r["season"], r["episode"]))
+        grouped.setdefault(r["season"], []).append(r)
+    name, year = "Unknown Series", None
+    try:
+        _, page = fetch(url, None)
+        name, year = name_and_year(page)
+    except (OSError, ValueError):
+        pass
+    result = _result(name, year, grouped, "the sitemap of the site", 1, [], False, False)
+    result["warnings"].insert(0, "these episodes come from the sitemap of the site, please check the list")
+    return result

@@ -80,3 +80,42 @@ class AncestorTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SitemapTest(unittest.TestCase):
+    def sitemap(self, urls):
+        return '<?xml version="1.0"?><urlset>' + "".join(f"<url><loc>{u}</loc></url>" for u in urls) + "</urlset>"
+
+    def test_episodes_come_from_the_sitemap(self):
+        urls = [f"{BASE}/season-{s}/episode-{e}" for s, n in ((1, 4), (2, 3)) for e in range(1, n + 1)]
+        urls += ["https://tv.example/w/other-show/season-1/episode-1", "https://tv.example/about"]
+        pages = {"https://tv.example/sitemap.xml": self.sitemap(urls), BASE: "<html><head><title>Little Show</title></head><body><h1>Little Show</h1></body></html>"}
+        show = analyze.from_sitemap(stub(pages), BASE)
+        self.assertEqual({n: len(v) for n, v in show["seasons"].items()}, {1: 4, 2: 3})
+        self.assertIn("sitemap", show["warnings"][0])
+
+    def test_sitemap_index_and_robots(self):
+        urls = [f"{BASE}/season-1/episode-{e}" for e in range(1, 6)]
+        pages = {
+            "https://tv.example/robots.txt": "User-agent: *\nSitemap: https://tv.example/maps/index.xml\n",
+            "https://tv.example/maps/index.xml": self.sitemap(["https://tv.example/maps/shows-1.xml"]),
+            "https://tv.example/maps/shows-1.xml": self.sitemap(urls),
+        }
+        show = analyze.from_sitemap(stub(pages), BASE)
+        self.assertEqual({n: len(v) for n, v in show["seasons"].items()}, {1: 5})
+
+    def test_no_sitemap(self):
+        self.assertIsNone(analyze.from_sitemap(stub({}), BASE))
+
+    def test_other_hosts_are_ignored(self):
+        urls = [f"https://other.example/w/little-show/season-1/episode-{e}" for e in range(1, 6)]
+        self.assertIsNone(analyze.from_sitemap(stub({"https://tv.example/sitemap.xml": self.sitemap(urls)}), BASE))
+
+
+class BlockedTest(unittest.TestCase):
+    def test_challenge_page(self):
+        self.assertTrue(analyze.looks_blocked("<html><title>Just a moment...</title><body>Checking your browser</body></html>"))
+
+    def test_normal_page_with_the_word(self):
+        links = "".join(f'<a href="/x{i}">x</a>' for i in range(20))
+        self.assertFalse(analyze.looks_blocked("<html><body>captcha help" + links + "</body></html>"))

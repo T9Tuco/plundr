@@ -72,6 +72,10 @@ def accept(group):
     return group.cover >= 0.8 and group.continuity >= 0.8 and group.evidence >= 0.3
 
 
+def strong_but_noisy(group):
+    return len(group.episodes) >= 8 and group.evidence >= 0.9 and group.continuity >= 0.9 and group.noise >= 0.6
+
+
 def from_group(group, season_links, season_default):
     eps = []
     for e in group.episodes:
@@ -158,8 +162,15 @@ def analyse_page(page, final, forced_season=None, scope_base=None):
     for n, u in form_season_links(page, final).items():
         season_links.setdefault(n, u)
     group = next((g for g in groups if accept(g)), None)
+    last_resort = False
+    if group is None and not results:
+        group = next((g for g in groups if strong_but_noisy(g)), None)
+        last_resort = group is not None
     if group:
-        results.append(from_group(group, season_links, forced_season))
+        found = from_group(group, season_links, forced_season)
+        if last_resort:
+            found.notes = list(found.notes) + ["the list sits in an area that looks like a menu or sidebar, check it carefully"]
+        results.append(found)
     elif season_links:
         results.append(Found([], season_links, "season links on the page", 0.5))
     if not results:
@@ -695,6 +706,9 @@ def diagnose(page, final):
     if groups:
         best = groups[0]
         lines.append(f"best link group: {len(best.episodes)} links, evidence {best.evidence:.2f}, continuity {best.continuity:.2f}, noise {best.noise:.2f}, accepted: {'yes' if accept(best) else 'no'}")
+        causes = noise_causes(best)
+        if causes:
+            lines.append("noise comes from: " + ", ".join(causes))
         if len(groups) > 1:
             lines.append(f"{len(groups) - 1} other link groups were weaker")
     else:
@@ -708,3 +722,20 @@ def diagnose(page, final):
         except Exception:
             pass
     return lines
+
+
+def noise_causes(group):
+    causes = []
+    for entry in group.members[:3]:
+        node = entry[0].node
+        for a in [node] + list(structure.ancestors(node)):
+            if a.tag in structure.NOISE_TAGS:
+                causes.append("tag " + a.tag)
+            hit = sorted(a.tokens() & structure.NOISE_WORDS)
+            if hit:
+                causes.append(f"{a.tag} with word {', '.join(hit)}")
+    seen = []
+    for c in causes:
+        if c not in seen:
+            seen.append(c)
+    return seen[:4]

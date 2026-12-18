@@ -283,6 +283,8 @@ def skeleton(url):
     parts = urllib.parse.urlparse(url)
     text = urllib.parse.unquote(parts.path + ("?" + parts.query if parts.query else ""))
     sk = re.sub(r"\d+", "#", text.lower())
+    if parts.fragment:
+        sk += "#" + re.sub(r"\d+", "#", parts.fragment.lower())
     head, sep, last = sk.rpartition("/")
     if sep and "#" in head and SLUG_ONLY.match(last) and "?" not in last:
         last = "*"
@@ -314,11 +316,33 @@ class Link:
         self.tab = False
 
 
+EPISODE_ATTRS = ("data-episode", "data-ep", "data-episode-number", "data-episode-id")
+TARGET_ATTRS = ("data-src", "data-href", "data-url", "data-link", "data-target-url", "data-watch", "data-player")
+
+
+def pseudo_link(node, base_url, index):
+    if node.tag in ("script", "style", "html", "body", "head", "ul", "ol", "table", "tbody", "main", "section", "nav"):
+        return None
+    if not any(k in node.attrs for k in EPISODE_ATTRS):
+        return None
+    for key in TARGET_ATTRS:
+        raw = htmllib.unescape(node.attrs.get(key, "")).strip()
+        if raw and not raw.startswith(("javascript:", "mailto:")):
+            url = urllib.parse.urljoin(base_url, raw)
+            if urllib.parse.urlparse(url).scheme in ("http", "https"):
+                return Link(node, url, index)
+    return None
+
+
 def collect_links(tree, base_url):
     base = urllib.parse.urlparse(base_url)
     links = []
     for node in tree.nodes:
         if node.tag != "a":
+            pseudo = pseudo_link(node, base_url, len(links))
+            if pseudo is not None:
+                pseudo.zone_noise = any(is_noise_node(a) for a in ancestors(node))
+                links.append(pseudo)
             continue
         href = htmllib.unescape(node.attrs.get("href", "")).strip()
         if not href or href.startswith("javascript:") or href.startswith("mailto:") or href.startswith("tel:"):
@@ -327,8 +351,9 @@ def collect_links(tree, base_url):
         parts = urllib.parse.urlparse(url)
         if parts.scheme not in ("http", "https"):
             continue
-        link = Link(node, url.split("#")[0] if parts.fragment and parts.path else url, len(links))
-        if href.startswith("#"):
+        episodic_hash = href.startswith("#") and any(k in node.attrs for k in EPISODE_ATTRS)
+        link = Link(node, url if episodic_hash else (url.split("#")[0] if parts.fragment and parts.path else url), len(links))
+        if href.startswith("#") and not episodic_hash:
             link.tab = True
         if MEDIA_EXT.search(parts.path):
             continue
@@ -351,7 +376,7 @@ def grow_items(links):
             parent = cur.parent
             urls = set()
             for d in descendants(parent):
-                if d.tag == "a" and id(d) in anchors_of:
+                if id(d) in anchors_of:
                     urls.add(anchors_of[id(d)].url)
                     if len(urls) > 1:
                         break
@@ -387,6 +412,11 @@ def item_number_and_title(link):
             t = node_text(d)
             if t and not re.fullmatch(r"[\d\W]+", t):
                 title = t
+    for holder in (link.node, item):
+        for key in EPISODE_ATTRS:
+            raw = holder.attrs.get(key)
+            if raw and re.fullmatch(r"\s*\d{1,4}\s*", raw) and num is None:
+                num = int(raw)
     full = node_text(item)
     lab = episode_of_label(full)
     if lab:
@@ -590,7 +620,8 @@ def find_groups(page_or_tree, base_url, season_default=None):
     tree = page_or_tree if isinstance(page_or_tree, Tree) else parse_tree(page_or_tree)
     links, base = collect_links(tree, base_url)
     host = base.netloc.lower()
-    links = [l for l in links if urllib.parse.urlparse(l.url).netloc.lower() == host and l.url.split("#")[0].rstrip("/") != base_url.split("#")[0].rstrip("/")]
+    here = base_url.split("#")[0].rstrip("/")
+    links = [l for l in links if urllib.parse.urlparse(l.url).netloc.lower() == host and (l.url.split("#")[0].rstrip("/") != here or "#" in l.url)]
     feats = link_features(tree, links)
     groups = {}
     for entry in feats:

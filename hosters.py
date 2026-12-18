@@ -14,7 +14,10 @@ HOSTS = {
     "Vidmoly": re.compile(r"(^|\.)vidmoly\.[a-z]+$"),
     "Vidoza": re.compile(r"(^|\.)vidoza\.[a-z]+$"),
     "VOE": re.compile(r"(^|\.)voe\.[a-z]+$"),
+    "Vimeo": re.compile(r"(^|\.)vimeo\.com$"),
 }
+
+NATIVE = ("Vimeo",)
 
 PACKED = re.compile(r"\}\s*\(\s*'((?:[^'\\]|\\.)*)'\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*'((?:[^'\\]|\\.)*)'\s*\.split\('\|'\)", re.S)
 STREAM = re.compile(r"""(?:file|src|source)["']?\s*[:=]\s*["']((?:https?:)?//[^"'\s]+?\.(?:m3u8|mp4)(?:\?[^"'\s]*)?)["']""", re.I)
@@ -133,3 +136,7 @@ def iframe_of(page, url):
         if target.startswith(("http://", "https://")):
             return target
     return None
+
+
+def native(url):
+    return identify(urllib.parse.urlparse(url).hostname) in NATIVE

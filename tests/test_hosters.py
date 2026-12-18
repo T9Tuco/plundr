@@ -202,3 +202,16 @@ class ClassifyTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VimeoTest(unittest.TestCase):
+    def test_identified(self):
+        for host in ("vimeo.com", "www.vimeo.com", "player.vimeo.com"):
+            self.assertEqual(hosters.identify(host), "Vimeo")
+        self.assertIsNone(hosters.identify("notvimeo.com"))
+        self.assertIsNone(hosters.identify("vimeo.com.evil.example"))
+
+    def test_native(self):
+        self.assertTrue(hosters.native("https://vimeo.com/148996039"))
+        self.assertTrue(hosters.native("https://player.vimeo.com/video/148996039?h=abc"))
+        self.assertFalse(hosters.native("https://voe.sx/e/abc"))

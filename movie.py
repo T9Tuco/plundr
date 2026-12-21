@@ -175,7 +175,7 @@ def parse_site(url, prefetched=None):
             entries.append({"lang": htmllib.unescape(lang.group(1)).strip() if lang else "?", "host": htmllib.unescape(chip.group(2)), "tag": htmllib.unescape(chip.group(4)), "p": chip.group(1)})
     if not entries:
         details = hoster_diagnosis(page, final)
-        save_analysis(details)
+        save_analysis(details + [f"page: {final}"])
         raise ResolveError("no hosters found on the page in a format plundr knows (" + "; ".join(details[:2]) + "), details are in the log folder")
     return {"opener": opener, "jar": jar, "csrf": csrf.group(1) if csrf else "", "mint": mint_url, "page": final, "entries": entries, "name": name}
 

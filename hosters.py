@@ -9,7 +9,7 @@ DIGITS = string.digits + string.ascii_lowercase + string.ascii_uppercase
 
 HOSTS = {
     "Doodstream": re.compile(r"(^|\.)(dood\w*|d0+o*d|d000d|ds2play|ds2video|dooood|vide0|playmogo|all3do)\.[a-z]+$"),
-    "Filemoon": re.compile(r"(^|\.)(filemoon|moonplayer|kerapoxy)\.[a-z]+$"),
+    "Filemoon": re.compile(r"(^|\.)(byse\w*|filemoon|moonplayer|kerapoxy)\.[a-z]+$"),
     "Luluvdo": re.compile(r"(^|\.)(luluvdo|lulustream|lulu)\.[a-z]+$"),
     "Vidmoly": re.compile(r"(^|\.)vidmoly\.[a-z]+$"),
     "Vidoza": re.compile(r"(^|\.)vidoza\.[a-z]+$"),
@@ -23,7 +23,7 @@ PACKED = re.compile(r"\}\s*\(\s*'((?:[^'\\]|\\.)*)'\s*,\s*(\d+)\s*,\s*(\d+)\s*,\
 STREAM = re.compile(r"""(?:file|src|source)["']?\s*[:=]\s*["']((?:https?:)?//[^"'\s]+?\.(?:m3u8|mp4)(?:\?[^"'\s]*)?)["']""", re.I)
 IFRAME = re.compile(r"""<iframe\b[^>]*?\ssrc=["']([^"']+)["']""", re.I)
 TITLE = re.compile(r"<title>([^<]+)</title>", re.I)
-TITLE_NOISE = re.compile(r"\s*[-|–]\s*(dood\w*|filemoon|luluvdo|lulustream|vidmoly|vidoza|voe)\b.*$", re.I)
+TITLE_NOISE = re.compile(r"\s*[-|–]\s*(dood\w*|byse\w*|filemoon|luluvdo|lulustream|vidmoly|vidoza|voe)\b.*$", re.I)
 
 
 def identify(host):

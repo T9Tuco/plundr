@@ -4,7 +4,7 @@ DEFAULT_RANKING = ["VOE", "Vidoza", "Filemoon", "Vidmoly", "Luluvdo", "Doodstrea
 
 ALIASES = [
     ("Doodstream", re.compile(r"^(dood\w*|d0+o*d|d000d|ds2play|ds2video|dooood|vide0|playmogo|all3do)$")),
-    ("Filemoon", re.compile(r"^(filemoon|moonplayer|kerapoxy)$")),
+    ("Filemoon", re.compile(r"^(byse\w*|filemoon|moonplayer|kerapoxy)$")),
     ("Luluvdo", re.compile(r"^(luluvdo|lulustream|lulu)$")),
     ("Vidmoly", re.compile(r"^vidmoly$")),
     ("Vidoza", re.compile(r"^vidoza$")),

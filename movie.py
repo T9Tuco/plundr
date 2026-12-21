@@ -145,6 +145,8 @@ def resolve(url, opener=None):
             found = re.findall(r"location\.href\s*=\s*['\"]([^'\"]+)['\"]", page)
             nxt = found[0] if found else None
         if not nxt:
+            if hosters.identify(urllib.parse.urlparse(final).hostname) == "Filemoon":
+                raise ResolveError("Byse/Filemoon only hands out this video after a browser check, plundr cannot download it")
             raise ResolveError("no source and no redirect found")
         referer = final
         url = urllib.parse.urljoin(final, htmllib.unescape(nxt))
@@ -181,7 +183,7 @@ def parse_site(url, prefetched=None):
 def hoster_diagnosis(page, final):
     lines = [f"hoster page: {len(page)} bytes, {len(re.findall(r'<a\b', page, re.I))} links, {len(re.findall(r'<script\b', page, re.I))} scripts"]
     lines.append(f"{len(re.findall(r'<iframe\b', page, re.I))} iframes, {page.count('provider-row')} provider rows, {len(re.findall(r'data-p=', page))} data-p attributes")
-    names = sorted({n for n in re.findall(r"(voe|doodstream|dood|filemoon|luluvdo|lulustream|vidmoly|vidoza|streamtape|mixdrop|supervideo)[\w.-]*\.(?:com|to|sx|net|org|cc|pm|top|co)", page, re.I)}, key=str.lower)
+    names = sorted({n for n in re.findall(r"(voe|doodstream|dood|byse|filemoon|luluvdo|lulustream|vidmoly|vidoza|streamtape|mixdrop|supervideo)[\w.-]*\.(?:com|to|sx|net|org|cc|pm|top|co)", page, re.I)}, key=str.lower)
     lines.append("known hoster names mentioned: " + (", ".join(names) if names else "none"))
     if analyze.looks_blocked(page):
         lines.append("looks like a browser check page")

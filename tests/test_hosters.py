@@ -25,6 +25,8 @@ class IdentifyTest(unittest.TestCase):
             "d000d.com": "Doodstream",
             "ds2play.com": "Doodstream",
             "filemoon.sx": "Filemoon",
+            "byse.sx": "Filemoon",
+            "bysebuho.com": "Filemoon",
             "moonplayer.top": "Filemoon",
             "luluvdo.com": "Luluvdo",
             "lulustream.com": "Luluvdo",
@@ -93,6 +95,9 @@ class ExtractTest(unittest.TestCase):
         self.assertEqual(data["title"], "Movie")
         self.assertEqual(data["hoster"], "Luluvdo")
 
+    def test_byse_title_noise_is_removed(self):
+        self.assertEqual(hosters.page_title("<title>Some Film - Byse</title>"), "Some Film")
+
     def test_filemoon_packed_player(self):
         keys = ["sources", "file", "https", "cdn", "moon", "m3u8", "setup"]
         script = pack('setup({sources:[{file:"https://cdn.moon/s/master.m3u8"}]})', keys)
@@ -160,6 +165,11 @@ class ResolveHostersTest(unittest.TestCase):
         data = movie.resolve("https://vidoza.net/embed-a.html")
         self.assertEqual(data["source"], "https://cdn.vidoza/v.mp4")
         self.assertEqual(data["referer"], "https://vidoza.net/")
+
+    def test_a_byse_app_page_fails_with_a_clear_reason(self):
+        self.pages["https://byse.sx/e/a"] = '<div id="root"></div><script src="/assets/index.js"></script>'
+        with self.assertRaisesRegex(movie.ResolveError, "browser check"):
+            movie.resolve("https://byse.sx/e/a")
 
     def test_resolve_follows_a_player_frame(self):
         self.pages["https://filemoon.sx/e/a"] = '<iframe src="https://player.example/f/a"></iframe>'

@@ -14,7 +14,7 @@ You paste a link. plundr follows the redirects, finds the real stream, downloads
 
 * Only download what you are allowed to keep. Downloading from streaming sites can break their terms and, depending on the content and your country, copyright law. That is your decision and your responsibility.
 * plundr imitates a browser on pages that were never meant to be scripted. Those pages change without notice, so it will break now and then.
-* The five newer hosters (Doodstream, Filemoon, Luluvdo, Vidmoly, Vidoza) were written against the usual page layouts and tested on made up pages. Treat each as unproven until it has worked on a real link. Filemoon is moving to an encrypted player API that plundr does not read yet.
+* The five newer hosters (Doodstream, Filemoon, Luluvdo, Vidmoly, Vidoza) were written against the usual page layouts and tested on made up pages. Treat each as unproven until it has worked on a real link. Filemoon now runs as Byse, which mostly demands a browser check before playback. plundr does not get around that, so those links fail and the fallback moves on.
 * It was written for one homelab. It runs as root (it uses `systemd-run`), expects passwordless ssh to the media server, and keeps its paths and hosts as constants at the top of `movie.py`. There is no config file. No warranty.
 
 ## What you get
@@ -28,7 +28,7 @@ You paste a link. plundr follows the redirects, finds the real stream, downloads
 * Jellyfin-ready names: `Show (2020)/Season 01/Show (2020) S01E02 - Title.mp4`.
 * Dry run hosts that make a tiny clip, so you can test the whole chain offline.
 
-Supported hosters: VOE, Vidoza, Filemoon, Vidmoly, Luluvdo and Doodstream.
+Supported hosters: VOE, Vidoza, Filemoon/Byse (only pages that serve the stream openly), Vidmoly, Luluvdo and Doodstream.
 
 ## Requirements
 

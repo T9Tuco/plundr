@@ -737,6 +737,9 @@ def yt_dlp_available():
 @unittest.skipUnless(yt_dlp_available(), "yt-dlp is not installed")
 class ResumeTest(unittest.TestCase):
     def setUp(self):
+        sleep = mock.patch.object(movie, "RETRY_SLEEP", "0")
+        sleep.start()
+        self.addCleanup(sleep.stop)
         self.server = RangeServer()
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self.tmp.name)

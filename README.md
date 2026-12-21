@@ -132,6 +132,7 @@ Change the order with `HOSTER_RANKING` in `movie.py`.
 
 ## Resume and retry
 
+* A download that goes silent for three minutes is restarted, up to three attempts. Missing stream fragments count as a failure instead of leaving holes in the file.
 * A failed or cancelled download keeps its partial files, and yt-dlp runs with `--continue`, so a download started again with the same name picks up where it stopped.
 * **Retry** in the jobs screen starts the job again, but it deletes old partial files first, so a retried download starts clean.
 * Retrying a queue only redoes the items that are not marked `DONE` in its log.

@@ -12,6 +12,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -40,6 +41,11 @@ REMOTE_TEST_DIR = "/mnt/hdd-storage/media/movies-test"
 TEST_HOST = "movie.test"
 TEST_SERIES_HOST = "series.test"
 HOSTER_RANKING = fallback.DEFAULT_RANKING
+DOWNLOAD_ATTEMPTS = 3
+RETRY_SLEEP = "exp=1:10"
+STALL_TIMEOUT = 180
+MERGE_TIMEOUT = 3600
+POSTPROCESSING = ("[Merger]", "[Fixup", "[VideoRemuxer]", "[VideoConvertor]", "[MoveFiles]")
 REMOTE_DIR = "/mnt/hdd-storage/media/movies"
 REMOTE_SERIES_DIR = "/mnt/hdd-storage/media/tv"
 REMOTE_SERIES_TEST_DIR = "/mnt/hdd-storage/media/tv-test"
@@ -328,45 +334,34 @@ def ytdlp_command(ytdlp, out, source, referer, lang, overwrite=False):
         cmd.append("--force-overwrites")
     return cmd + [
         "--referer", referer, "--progress-template", template,
+        "--socket-timeout", "30", "--retries", "10", "--fragment-retries", "10",
+        "--retry-sleep", RETRY_SLEEP, "--abort-on-unavailable-fragments",
         "-f", fmt, "--merge-output-format", "mp4", "-o", str(out).replace("%", "%%"), "--", source,
     ]
 
 
-def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=False, subdir=None, series=False, overwrite=False, discard_partials=False):
-    try:
-        subdir = queue_runner.validate_subdir(subdir)
-    except ValueError as e:
-        log(f"ERROR: {e}")
-        return False
-    local = Path(local_dir) / subdir if subdir else Path(local_dir)
-    if local.is_relative_to(HDD_MOUNT) and not os.path.ismount(HDD_MOUNT):
-        log("ERROR: the HDD is not mounted, nothing downloaded")
-        return False
-    local.mkdir(parents=True, exist_ok=True)
-    out = local / f"{name}.mp4"
-    t0 = time.time()
-    if discard_partials:
-        remove_partials(local, name, 0, keep=out)
-    if out.exists() and not overwrite:
-        log(f"already downloaded: {out}")
-        return finish(out, name, mode, host, test, t0, subdir, series)
-    if test:
-        log("TEST MODE: generating a small clip instead of downloading")
-        gen = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=duration=8:size=320x240:rate=15", "-f", "lavfi", "-i", "sine=duration=8", "-c:v", "libx264", "-c:a", "aac", "-shortest", str(out)], capture_output=True, text=True)
-        if gen.returncode != 0 or not out.exists():
-            log(f"ERROR: ffmpeg failed: {gen.stderr.strip()}")
-            return False
-        return finish(out, name, mode, host, test, t0, subdir, series)
-    ytdlp = ytdlp_binary()
-    cmd = ytdlp_command(ytdlp, out, data["source"], referer, lang, overwrite)
-    log(f"audio: {lang or 'default'}  ->  {out}")
-    log("starting yt-dlp (Ctrl+C to cancel)")
+def run_download(cmd):
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     last = 0.0
     inline = False
+    stalled = threading.Event()
+
+    def give_up():
+        stalled.set()
+        proc.terminate()
+
+    def watch(seconds):
+        timer = threading.Timer(seconds, give_up)
+        timer.daemon = True
+        timer.start()
+        return timer
+
+    timer = watch(STALL_TIMEOUT)
     try:
         for raw in proc.stdout:
+            timer.cancel()
             line = ANSI.sub("", raw).strip()
+            timer = watch(MERGE_TIMEOUT if line.startswith(POSTPROCESSING) else STALL_TIMEOUT)
             if not line:
                 continue
             m = PRG.match(line)
@@ -398,8 +393,48 @@ def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=
         proc.terminate()
         proc.wait()
         raise
+    finally:
+        timer.cancel()
     if inline:
         print()
+    return rc, stalled.is_set()
+
+
+def download(data, referer, name, lang, mode, local_dir, host=REMOTE_HOST, test=False, subdir=None, series=False, overwrite=False, discard_partials=False):
+    try:
+        subdir = queue_runner.validate_subdir(subdir)
+    except ValueError as e:
+        log(f"ERROR: {e}")
+        return False
+    local = Path(local_dir) / subdir if subdir else Path(local_dir)
+    if local.is_relative_to(HDD_MOUNT) and not os.path.ismount(HDD_MOUNT):
+        log("ERROR: the HDD is not mounted, nothing downloaded")
+        return False
+    local.mkdir(parents=True, exist_ok=True)
+    out = local / f"{name}.mp4"
+    t0 = time.time()
+    if discard_partials:
+        remove_partials(local, name, 0, keep=out)
+    if out.exists() and not overwrite:
+        log(f"already downloaded: {out}")
+        return finish(out, name, mode, host, test, t0, subdir, series)
+    if test:
+        log("TEST MODE: generating a small clip instead of downloading")
+        gen = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=duration=8:size=320x240:rate=15", "-f", "lavfi", "-i", "sine=duration=8", "-c:v", "libx264", "-c:a", "aac", "-shortest", str(out)], capture_output=True, text=True)
+        if gen.returncode != 0 or not out.exists():
+            log(f"ERROR: ffmpeg failed: {gen.stderr.strip()}")
+            return False
+        return finish(out, name, mode, host, test, t0, subdir, series)
+    ytdlp = ytdlp_binary()
+    cmd = ytdlp_command(ytdlp, out, data["source"], referer, lang, overwrite)
+    log(f"audio: {lang or 'default'}  ->  {out}")
+    log("starting yt-dlp (Ctrl+C to cancel)")
+    for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+        rc, stalled = run_download(cmd)
+        if not stalled or attempt == DOWNLOAD_ATTEMPTS:
+            break
+        log(f"no output for {STALL_TIMEOUT} s, restarting the download ({attempt + 1}/{DOWNLOAD_ATTEMPTS})")
+        cmd = [c for c in cmd if c != "--force-overwrites"]
     if rc != 0 or not out.exists():
         log(f"ERROR: yt-dlp exited with code {rc}, partial files stay in the download folder")
         return False

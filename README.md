@@ -42,7 +42,7 @@ Supported hosters: VOE, Vidoza, Filemoon/Byse (only pages that serve the stream 
 ## Install
 
 ```
-git clone <repo-url> /root/voedl
+git clone https://github.com/t9tuco/plundr /root/voedl
 cd /root/voedl
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt

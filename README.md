@@ -4,7 +4,9 @@
 
 A terminal menu that downloads videos from streaming sites and files them where your media server expects them.
 
-You paste a link. plundr follows the redirects, finds the real stream, downloads it with yt-dlp in the background and copies the finished file to your Jellyfin folder. Movies and whole series work. It runs fine over ssh.
+[Install](#install) · [Quick start](#quick-start) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting) · [Report a bug](https://github.com/T9Tuco/plundr/issues)
+
+You paste a link. plundr follows the redirects, finds the real stream, downloads it with yt-dlp in the background and copies the finished file to your [Jellyfin](https://jellyfin.org) folder. Movies and whole series work. It runs fine over ssh.
 
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org)
@@ -34,7 +36,7 @@ Supported hosters: VOE, Vidoza, Filemoon/Byse (only pages that serve the stream 
 
 * Linux with systemd, run as root
 * Python 3.11 or newer
-* ffmpeg, yt-dlp and less
+* [ffmpeg](https://ffmpeg.org), [yt-dlp](https://github.com/yt-dlp/yt-dlp) and less
 * `ssh` and `scp` with key login to your media server (not needed for "local only")
 * Optional: Node.js 18 or newer and `npm install` in `jsrender`, for pages that build their content with scripts (chromium also works)
 * A terminal of at least 88 columns by 26 rows shows the full logo. Smaller ones get a compact header and numbered menus. Truecolor looks best, 256 colours works too.
